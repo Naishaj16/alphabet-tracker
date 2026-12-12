@@ -124,7 +124,7 @@ flowchart LR
 
 - **Structured Logging (`tracing`):** JSON logs with `request_id`, `user_id`, and cutoff decisions (`entry_id`, `work_date`, `cutoff_decision`).
 - **Metrics:** p95/p99 API latency, CSV import success/error counts, and slow-query logging on hierarchy queries.
-- **Graviton Build & CI/CD (GitHub Actions):** Multi-stage `Dockerfile` (`--platform=linux/arm64`, `rust:1-slim` → `debian:bookworm-slim`) built on native `ubuntu-24.04-arm` runners (no QEMU). GitHub Actions authenticates via AWS OIDC (`aws-actions/configure-aws-credentials`), pushes to ECR, and deploys via SSM + `docker compose` to Graviton EC2 (`t4g`/`c7g`) connected to RDS PostgreSQL (`db.t4g`). Runtime secrets (RDS URL, Google OAuth `client_secret`, session key) are injected from AWS SSM Parameter Store / Secrets Manager. Forward-only `sqlx::migrate!()` runs automatically on backend startup before serving traffic.
+- **Graviton Build & CI/CD (GitHub Actions):** Multi-stage `Dockerfile` (`--platform=linux/arm64`, `rust:1-slim` → `debian:bookworm-slim`) built on native `ubuntu-24.04-arm` runners (no QEMU). GitHub Actions authenticates via AWS OIDC (`aws-actions/configure-aws-credentials`), pushes to ECR, and deploys via SSM + `docker compose` to two environments—**`staging`** (on `main` push) and **`production`** (on release tag / manual approval)—on Graviton EC2 (`t4g`/`c7g`) connected to separate RDS PostgreSQL (`db.t4g`) instances. Runtime secrets (RDS URL, Google OAuth `client_secret`, session key) are injected per environment from AWS SSM Parameter Store / Secrets Manager (`/alphabet-tracker/staging/*`, `/alphabet-tracker/production/*`). Forward-only `sqlx::migrate!()` runs automatically on backend startup before serving traffic.
 
 ---
 
