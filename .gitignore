@@ -1,0 +1,19 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Rust
+target/
+
+# Node / React (Vite)
+node_modules/
+dist/
+.vite/
+*.local
+
+# OS & Editors
+.DS_Store
+.vscode/
+.idea/
+*.swp
