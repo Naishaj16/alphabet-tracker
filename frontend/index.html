@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Alphabet Tracker — Staff Time-Block &amp; Productivity</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar no-print hidden" id="app-header">
+    <div class="brand">
+      <span class="logo">A</span>
+      <div>
+        <h1>Alphabet Tracker</h1>
+        <p class="subtitle">Staff Time-Block &amp; Productivity (IST)</p>
+      </div>
+    </div>
+    <nav class="nav-links" id="main-nav">
+      <button class="nav-btn active" data-route="calendar" onclick="navigate('calendar')">Calendar</button>
+      <button class="nav-btn" data-route="team" onclick="navigate('team')">Team</button>
+      <button class="nav-btn" data-route="import" onclick="navigate('import')">Import Staff</button>
+      <button class="nav-btn" data-route="dashboard" onclick="navigate('dashboard')">Dashboard</button>
+    </nav>
+    <div class="user-pill">
+      <span id="current-user-label">Anita Sharma</span>
+      <select id="role-sim" onchange="changeSimulatedRole(this.value)" title="Switch Role">
+        <option value="staff">Staff</option>
+        <option value="manager">Manager</option>
+        <option value="admin">Admin</option>
+      </select>
+      <button class="btn secondary" style="padding:0.35rem 0.65rem;font-size:0.8rem;" onclick="logout()">Sign Out</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 1. /login -->
+    <section id="view-login" class="view">
+      <div class="login-card card">
+        <div class="logo large">A</div>
+        <h2>Sign in to Alphabet Tracker</h2>
+        <p class="muted">Restricted to <code>@alphabet.school</code> Google Workspace accounts.</p>
+        <button class="btn google-btn" onclick="simulateGoogleLogin()">
+          <span>G</span> Sign in with Google (@alphabet.school)
+        </button>
+        <p class="hint">OAuth 2.0 / OIDC + PKCE handled server-side in Rust (`sid` HttpOnly cookie).</p>
+      </div>
+    </section>
+
+    <!-- 2. /calendar -->
+    <section id="view-calendar" class="view active">
+      <div class="toolbar">
+        <div>
+          <h2>24-Hour Time-Block Calendar</h2>
+          <p class="muted">Timezone: <strong>Asia/Kolkata (IST)</strong> • Post-midnight edits are flagged with <code>edited_after_cutoff</code></p>
+        </div>
+        <div class="toolbar-actions">
+          <input type="date" id="calendar-date" onchange="renderCalendar()" />
+          <button class="btn primary" onclick="openBlockModal()">+ Add Time Block</button>
+        </div>
+      </div>
+
+      <div class="card calendar-wrapper">
+        <div id="calendar-grid" class="calendar-grid">
+          <!-- 24-hour CSS Grid populated by app.js -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. /team -->
+    <section id="view-team" class="view">
+      <div class="toolbar">
+        <div>
+          <h2>Team Hierarchy Logs</h2>
+          <p class="muted">Direct &amp; indirect reports (via <code>WITH RECURSIVE</code> / <code>snapshot_manager_id</code>)</p>
+        </div>
+        <div class="toolbar-actions">
+          <select id="team-filter" onchange="renderTeamLogs()">
+            <option value="all">All Reports</option>
+            <option value="Anita Sharma">Anita Sharma (Direct)</option>
+            <option value="Rahul Verma">Rahul Verma (Direct)</option>
+            <option value="Meera Nair">Meera Nair (Indirect)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="card">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Staff</th>
+              <th>Work Date (IST)</th>
+              <th>Time Range</th>
+              <th>Category</th>
+              <th>Activity</th>
+              <th>Audit</th>
+            </tr>
+          </thead>
+          <tbody id="team-table-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 4. /admin/import -->
+    <section id="view-import" class="view">
+      <div class="toolbar">
+        <div>
+          <h2>Bulk Staff &amp; Hierarchy CSV Import</h2>
+          <p class="muted">Headers: <code>employee_id,email,name,role,manager_employee_id,expected_daily_minutes</code></p>
+        </div>
+        <button class="btn secondary" onclick="loadSampleCsv()">Load Sample CSV</button>
+      </div>
+
+      <div class="card">
+        <div class="form-row">
+          <label for="csv-input">Paste CSV or Upload File</label>
+          <textarea id="csv-input" rows="5" placeholder="employee_id,email,name,role,manager_employee_id,expected_daily_minutes"></textarea>
+        </div>
+        <div class="actions">
+          <button class="btn secondary" onclick="previewCsv()">Dry-Run Preview</button>
+          <button class="btn primary" id="commit-csv-btn" onclick="commitCsv()" disabled>Commit Import</button>
+        </div>
+      </div>
+
+      <div id="csv-preview-card" class="card hidden">
+        <h3>Dry-Run Preview <span id="csv-summary-badge" class="badge"></span></h3>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Row</th>
+              <th>Employee ID</th>
+              <th>Email</th>
+              <th>Role</th>
+              <th>Manager</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="csv-preview-body"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5. /admin/dashboard -->
+    <section id="view-dashboard" class="view">
+      <div class="toolbar">
+        <div>
+          <h2>Admin Productivity Dashboard</h2>
+          <p class="muted">Logged vs. Expected Daily Minutes (Max 90-day range)</p>
+        </div>
+        <div class="toolbar-actions no-print">
+          <button class="btn secondary" onclick="exportCsv()">Export CSV</button>
+          <button class="btn primary" onclick="window.print()">Print / Save PDF</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">Active Staff</span>
+          <strong class="kpi-value">24</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Logged Hours (Today)</span>
+          <strong class="kpi-value success">168.5h</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Expected Hours</span>
+          <strong class="kpi-value">192.0h</strong>
+        </div>
+        <div class="kpi-card">
+          <span class="kpi-label">Post-Cutoff Edits</span>
+          <strong class="kpi-value warning">3</strong>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Category Breakdown</h3>
+        <div id="category-bars" class="category-bars"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- TIME BLOCK MODAL -->
+  <div id="block-modal" class="modal hidden no-print">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="block-modal-title">Add Time Block</h3>
+        <button class="close-btn" onclick="closeBlockModal()">&times;</button>
+      </div>
+      <form onsubmit="saveTimeBlock(event)">
+        <div class="grid-2">
+          <div class="form-row">
+            <label for="block-start">Start Time (IST)</label>
+            <input type="time" id="block-start" value="09:00" required />
+          </div>
+          <div class="form-row">
+            <label for="block-end">End Time (IST)</label>
+            <input type="time" id="block-end" value="10:00" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <label for="block-category">Category</label>
+          <select id="block-category">
+            <option value="Teaching">Teaching</option>
+            <option value="Lesson Prep">Lesson Prep</option>
+            <option value="Grading">Grading</option>
+            <option value="Admin / Duty">Admin / Duty</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="block-activity">Activity Description</label>
+          <input type="text" id="block-activity" placeholder="e.g., Grade 5-A Mathematics — Fractions" required />
+        </div>
+        <div id="block-error" class="error-msg hidden"></div>
+        <div class="actions">
+          <button type="button" class="btn secondary" onclick="closeBlockModal()">Cancel</button>
+          <button type="submit" class="btn primary">Save Block</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
