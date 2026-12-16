@@ -13,19 +13,23 @@ function navigate(route) {
   if (!isAuthenticated && route !== 'login') {
     route = 'login';
   }
-  document.getElementById('app-header').classList.toggle('hidden', !isAuthenticated);
+  document.getElementById('view-login').classList.toggle('active', !isAuthenticated);
+  document.getElementById('app-shell').classList.toggle('hidden', !isAuthenticated);
+
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
 
-  const targetView = document.getElementById(`view-${route}`);
-  if (targetView) targetView.classList.add('active');
+  if (isAuthenticated) {
+    const targetView = document.getElementById(`view-${route}`);
+    if (targetView) targetView.classList.add('active');
 
-  const navBtn = document.querySelector(`.nav-btn[data-route="${route}"]`);
-  if (navBtn) navBtn.classList.add('active');
+    const navBtn = document.querySelector(`.nav-btn[data-route="${route}"]`);
+    if (navBtn) navBtn.classList.add('active');
 
-  if (route === 'calendar') navigate('login');
-  if (route === 'team') renderTeamLogs();
-  if (route === 'dashboard') renderDashboard();
+    if (route === 'calendar') renderCalendar();
+    if (route === 'team') renderTeamLogs();
+    if (route === 'dashboard') renderDashboard();
+  }
 }
 
 function changeSimulatedRole(role) {
@@ -39,7 +43,7 @@ function changeSimulatedRole(role) {
 
 function simulateGoogleLogin() {
   isAuthenticated = true;
-  navigate('calendar');
+  navigate('dashboard');
 }
 
 function logout() {
@@ -191,6 +195,15 @@ function renderDashboard() {
       <div class="bar-track"><div class="bar-fill" style="width:${c.pct}%"></div></div>
       <span>${c.pct}%</span>
     </div>
+  `).join('');
+
+  document.getElementById('dashboard-recent-body').innerHTML = timeBlocks.map(b => `
+    <tr>
+      <td><strong>${b.staff}</strong></td>
+      <td>${b.category}</td>
+      <td>${b.start}–${b.end}</td>
+      <td>${b.cutoff ? '<span class="badge cutoff">edited_after_cutoff</span>' : '<span class="badge ok">On Time</span>'}</td>
+    </tr>
   `).join('');
 }
 

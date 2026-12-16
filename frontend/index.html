@@ -1,223 +1,208 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Alphabet Tracker — Staff Time-Block &amp; Productivity</title>
-  <link rel="stylesheet" href="styles.css" />
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login / Sign Up — LearnWise AI</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#4F46E5',
+        'on-primary': '#FFFFFF',
+        'primary-hover': '#4338CA',
+        'primary-container': '#EFF6FF',
+        'on-primary-container': '#3730A3',
+        'secondary': '#EFF6FF',
+        'on-secondary': '#1E3A8A',
+        'surface': '#F8FAFC',
+        'on-surface': '#0F172A',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F1F5F9',
+        'surface-container': '#E2E8F0',
+        'on-surface-variant': '#475569',
+        'outline': '#64748B',
+        'outline-variant': '#E2E8F0',
+        'success': '#059669',
+        'on-success': '#1C1C1C',
+        'success-container': '#ECFDF5',
+        'on-success-container': '#065F46',
+        'warning': '#D97706',
+        'on-warning': '#2A2A2A',
+        'warning-container': '#FFFBEB',
+        'on-warning-container': '#92400E',
+        'warning-border': '#FDE68A',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'error-container': '#FEF2F2',
+        'on-error-container': '#991B1B',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '32px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-sm': ['16px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-lg': ['15px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Red+Hat+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
 </head>
-<body>
-  <header class="topbar no-print hidden" id="app-header">
-    <div class="brand">
-      <span class="logo">A</span>
-      <div>
-        <h1>Alphabet Tracker</h1>
-        <p class="subtitle">Staff Time-Block &amp; Productivity (IST)</p>
-      </div>
-    </div>
-    <nav class="nav-links" id="main-nav">
-      <button class="nav-btn active" data-route="calendar" onclick="navigate('calendar')">Calendar</button>
-      <button class="nav-btn" data-route="team" onclick="navigate('team')">Team</button>
-      <button class="nav-btn" data-route="import" onclick="navigate('import')">Import Staff</button>
-      <button class="nav-btn" data-route="dashboard" onclick="navigate('dashboard')">Dashboard</button>
-    </nav>
-    <div class="user-pill">
-      <span id="current-user-label">Anita Sharma</span>
-      <select id="role-sim" onchange="changeSimulatedRole(this.value)" title="Switch Role">
-        <option value="staff">Staff</option>
-        <option value="manager">Manager</option>
-        <option value="admin">Admin</option>
-      </select>
-      <button class="btn secondary" style="padding:0.35rem 0.65rem;font-size:0.8rem;" onclick="logout()">Sign Out</button>
-    </div>
-  </header>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <main class="min-h-[1024px] bg-surface flex flex-col items-center justify-center p-6" data-stitch-vh="min-h-[1024px]===min-h-screen">
 
-  <main class="container">
-    <!-- 1. /login -->
-    <section id="view-login" class="view">
-      <div class="login-card card">
-        <div class="logo large">A</div>
-        <h2>Sign in to Alphabet Tracker</h2>
-        <p class="muted">Restricted to <code>@alphabet.school</code> Google Workspace accounts.</p>
-        <button class="btn google-btn" onclick="simulateGoogleLogin()">
-          <span>G</span> Sign in with Google (@alphabet.school)
+    <!-- Centered Auth Card -->
+    <section aria-label="LearnWise AI Authentication" class="w-full max-w-[420px] bg-surface-container-lowest border border-outline-variant rounded-md p-8 shadow-sm flex flex-col gap-6">
+      <!-- Logo & Tagline -->
+      <header class="flex flex-col items-center text-center gap-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded bg-primary flex items-center justify-center text-on-primary shrink-0">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M12 3L2 8.5L12 14L22 8.5L12 3Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+              <path d="M6 11V16.5C6 18.433 8.68629 20 12 20C15.3137 20 18 18.433 18 16.5V11" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+          </div>
+          <span data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">LearnWise AI</span>
+        </div>
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant text-pretty">
+          Understand learning. Identify challenges. Help every student grow.
+        </p>
+      </header>
+
+      <!-- Mode Switcher (Sign In / Sign Up) -->
+      <div class="grid grid-cols-2 gap-1 p-1 rounded bg-surface-container-low border border-outline-variant" role="tablist" aria-label="Authentication mode">
+        <button id="tab-signin" type="button" role="tab" aria-selected="true" onclick="setAuthMode(&#39;signin&#39;)" class="py-2 rounded text-center bg-surface-container-lowest text-on-surface shadow-sm transition-colors duration-state-change">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Sign In</span>
         </button>
-        <p class="hint">OAuth 2.0 / OIDC + PKCE handled server-side in Rust (`sid` HttpOnly cookie).</p>
-      </div>
-    </section>
-
-    <!-- 2. /calendar -->
-    <section id="view-calendar" class="view active">
-      <div class="toolbar">
-        <div>
-          <h2>24-Hour Time-Block Calendar</h2>
-          <p class="muted">Timezone: <strong>Asia/Kolkata (IST)</strong> • Post-midnight edits are flagged with <code>edited_after_cutoff</code></p>
-        </div>
-        <div class="toolbar-actions">
-          <input type="date" id="calendar-date" onchange="renderCalendar()" />
-          <button class="btn primary" onclick="openBlockModal()">+ Add Time Block</button>
-        </div>
+        <button id="tab-signup" type="button" role="tab" aria-selected="false" onclick="setAuthMode(&#39;signup&#39;)" class="py-2 rounded text-center text-on-surface-variant hover:text-on-surface transition-colors duration-state-change">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Sign Up</span>
+        </button>
       </div>
 
-      <div class="card calendar-wrapper">
-        <div id="calendar-grid" class="calendar-grid">
-          <!-- 24-hour CSS Grid populated by app.js -->
-        </div>
-      </div>
-    </section>
+      <!-- Continue with Google -->
+      <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 rounded bg-surface-container-lowest text-on-surface border border-outline-variant hover:bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change">
+        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#4285F4" d="M23.745 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-8.97z"></path>
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"></path>
+          <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"></path>
+          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"></path>
+        </svg>
+        <span data-design-text-token="label-lg" class="font-label text-label-lg">Continue with Google</span>
+      </button>
 
-    <!-- 3. /team -->
-    <section id="view-team" class="view">
-      <div class="toolbar">
-        <div>
-          <h2>Team Hierarchy Logs</h2>
-          <p class="muted">Direct &amp; indirect reports (via <code>WITH RECURSIVE</code> / <code>snapshot_manager_id</code>)</p>
-        </div>
-        <div class="toolbar-actions">
-          <select id="team-filter" onchange="renderTeamLogs()">
-            <option value="all">All Reports</option>
-            <option value="Anita Sharma">Anita Sharma (Direct)</option>
-            <option value="Rahul Verma">Rahul Verma (Direct)</option>
-            <option value="Meera Nair">Meera Nair (Indirect)</option>
-          </select>
-        </div>
+      <!-- Divider -->
+      <div class="relative flex items-center justify-center">
+        <div class="w-full border-t border-outline-variant"></div>
+        <span data-design-text-token="label-md" class="font-label text-label-md text-outline bg-surface-container-lowest px-3 absolute">or</span>
       </div>
 
-      <div class="card">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Staff</th>
-              <th>Work Date (IST)</th>
-              <th>Time Range</th>
-              <th>Category</th>
-              <th>Activity</th>
-              <th>Audit</th>
-            </tr>
-          </thead>
-          <tbody id="team-table-body"></tbody>
-        </table>
-      </div>
-    </section>
+      <!-- Email & Password Form -->
+      <form action="../student-dashboard/StudentDashboard.html" class="flex flex-col gap-4">
+        <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-1.5">
+          <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Email</span>
+          <div class="relative flex items-center">
+            <span aria-hidden="true" class="material-symbols-outlined text-outline text-[18px] absolute left-3.5 pointer-events-none">mail</span>
+            <input type="email" placeholder="you@university.edu" inputmode="email" required class="w-full rounded border border-outline-variant bg-surface-container-lowest pl-10 pr-3.5 py-2.5 text-body-md text-on-surface placeholder:text-outline focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none transition-colors duration-state-change">
+          </div>
+        </label>
 
-    <!-- 4. /admin/import -->
-    <section id="view-import" class="view">
-      <div class="toolbar">
-        <div>
-          <h2>Bulk Staff &amp; Hierarchy CSV Import</h2>
-          <p class="muted">Headers: <code>employee_id,email,name,role,manager_employee_id,expected_daily_minutes</code></p>
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <label for="auth-password" data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Password</label>
+            <a id="forgot-link" href="#forgot" data-design-text-token="label-md" class="font-label text-label-md text-primary hover:underline">Forgot password?</a>
+          </div>
+          <div class="relative flex items-center">
+            <span aria-hidden="true" class="material-symbols-outlined text-outline text-[18px] absolute left-3.5 pointer-events-none">lock</span>
+            <input id="auth-password" type="password" autocomplete="current-password" placeholder="Enter your password" required class="w-full rounded border border-outline-variant bg-surface-container-lowest pl-10 pr-3.5 py-2.5 text-body-md text-on-surface placeholder:text-outline focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none transition-colors duration-state-change">
+          </div>
         </div>
-        <button class="btn secondary" onclick="loadSampleCsv()">Load Sample CSV</button>
-      </div>
 
-      <div class="card">
-        <div class="form-row">
-          <label for="csv-input">Paste CSV or Upload File</label>
-          <textarea id="csv-input" rows="5" placeholder="employee_id,email,name,role,manager_employee_id,expected_daily_minutes"></textarea>
-        </div>
-        <div class="actions">
-          <button class="btn secondary" onclick="previewCsv()">Dry-Run Preview</button>
-          <button class="btn primary" id="commit-csv-btn" onclick="commitCsv()" disabled>Commit Import</button>
-        </div>
-      </div>
+        <button id="auth-submit-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="w-full mt-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded bg-primary text-on-primary hover:bg-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-state-change ease-state-change">
+          <span id="auth-submit-label" data-design-text-token="label-lg" class="font-label text-label-lg">Sign in to LearnWise AI</span>
+        </button>
+      </form>
 
-      <div id="csv-preview-card" class="card hidden">
-        <h3>Dry-Run Preview <span id="csv-summary-badge" class="badge"></span></h3>
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Row</th>
-              <th>Employee ID</th>
-              <th>Email</th>
-              <th>Role</th>
-              <th>Manager</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody id="csv-preview-body"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- 5. /admin/dashboard -->
-    <section id="view-dashboard" class="view">
-      <div class="toolbar">
-        <div>
-          <h2>Admin Productivity Dashboard</h2>
-          <p class="muted">Logged vs. Expected Daily Minutes (Max 90-day range)</p>
-        </div>
-        <div class="toolbar-actions no-print">
-          <button class="btn secondary" onclick="exportCsv()">Export CSV</button>
-          <button class="btn primary" onclick="window.print()">Print / Save PDF</button>
-        </div>
-      </div>
-
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <span class="kpi-label">Active Staff</span>
-          <strong class="kpi-value">24</strong>
-        </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Logged Hours (Today)</span>
-          <strong class="kpi-value success">168.5h</strong>
-        </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Expected Hours</span>
-          <strong class="kpi-value">192.0h</strong>
-        </div>
-        <div class="kpi-card">
-          <span class="kpi-label">Post-Cutoff Edits</span>
-          <strong class="kpi-value warning">3</strong>
-        </div>
-      </div>
-
-      <div class="card">
-        <h3>Category Breakdown</h3>
-        <div id="category-bars" class="category-bars"></div>
-      </div>
+      <!-- Footer -->
+      <footer class="text-center">
+        <p data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-variant">
+          Protected by institutional single sign-on &amp; academic privacy standards.
+        </p>
+      </footer>
     </section>
   </main>
 
-  <!-- TIME BLOCK MODAL -->
-  <div id="block-modal" class="modal hidden no-print">
-    <div class="modal-content">
-      <div class="modal-header">
-        <h3 id="block-modal-title">Add Time Block</h3>
-        <button class="close-btn" onclick="closeBlockModal()">&times;</button>
-      </div>
-      <form onsubmit="saveTimeBlock(event)">
-        <div class="grid-2">
-          <div class="form-row">
-            <label for="block-start">Start Time (IST)</label>
-            <input type="time" id="block-start" value="09:00" required />
-          </div>
-          <div class="form-row">
-            <label for="block-end">End Time (IST)</label>
-            <input type="time" id="block-end" value="10:00" required />
-          </div>
-        </div>
-        <div class="form-row">
-          <label for="block-category">Category</label>
-          <select id="block-category">
-            <option value="Teaching">Teaching</option>
-            <option value="Lesson Prep">Lesson Prep</option>
-            <option value="Grading">Grading</option>
-            <option value="Admin / Duty">Admin / Duty</option>
-          </select>
-        </div>
-        <div class="form-row">
-          <label for="block-activity">Activity Description</label>
-          <input type="text" id="block-activity" placeholder="e.g., Grade 5-A Mathematics — Fractions" required />
-        </div>
-        <div id="block-error" class="error-msg hidden"></div>
-        <div class="actions">
-          <button type="button" class="btn secondary" onclick="closeBlockModal()">Cancel</button>
-          <button type="submit" class="btn primary">Save Block</button>
-        </div>
-      </form>
-    </div>
-  </div>
+  <script>
+    function setAuthMode(mode) {
+      const signinTab = document.getElementById('tab-signin');
+      const signupTab = document.getElementById('tab-signup');
+      const submitLabel = document.getElementById('auth-submit-label');
+      const forgotLink = document.getElementById('forgot-link');
 
-  <script src="app.js"></script>
-</body>
-</html>
+      if (mode === 'signup') {
+        signupTab.setAttribute('aria-selected', 'true');
+        signinTab.setAttribute('aria-selected', 'false');
+        signupTab.className = 'py-2 rounded text-center bg-surface-container-lowest text-on-surface shadow-sm transition-colors duration-state-change';
+        signinTab.className = 'py-2 rounded text-center text-on-surface-variant hover:text-on-surface transition-colors duration-state-change';
+        submitLabel.textContent = 'Create LearnWise AI account';
+        forgotLink.hidden = true;
+      } else {
+        signinTab.setAttribute('aria-selected', 'true');
+        signupTab.setAttribute('aria-selected', 'false');
+        signinTab.className = 'py-2 rounded text-center bg-surface-container-lowest text-on-surface shadow-sm transition-colors duration-state-change';
+        signupTab.className = 'py-2 rounded text-center text-on-surface-variant hover:text-on-surface transition-colors duration-state-change';
+        submitLabel.textContent = 'Sign in to LearnWise AI';
+        forgotLink.hidden = false;
+      }
+    }
+  </script>
+
+
+</body></html>
