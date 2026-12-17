@@ -1,0 +1,24 @@
+# Alphabet Tracker — Workspace Rules
+
+## Mandatory Pre-Commit & Definition of Done
+Every feature, bug fix, or refactor MUST satisfy all gates below before `git commit` or reporting the task done:
+
+1. **Lint & Static Checks:**
+   - Rust (when `Cargo.toml` exists): `cargo fmt --check` and `cargo clippy -- -D warnings`.
+   - Frontend (when `package.json` exists): `npm run lint` and `npx tsc --noEmit`.
+2. **Autogrowing E2E Tests:**
+   - Every new feature, route, or bug fix MUST add or update Playwright E2E test cases covering the new behavior.
+   - Run the E2E suite (`npx playwright test`) and verify all tests pass.
+3. **Unit & Integration Tests:**
+   - Run `cargo test` (when `Cargo.toml` exists) and verify all tests pass.
+4. **No Manual Reminders:**
+   - Never wait for the user to ask "did you lint?" or "did you add/run E2E tests?". Execute and report results automatically.
+
+## Architecture, Security & Performance Principles
+1. **Security First:** Never trust client input. Enforce all auth, RBAC, IST cutoff (`Asia/Kolkata`), and business rules strictly in the Rust backend. Zero auth tokens in `localStorage`; use `HttpOnly; Secure; SameSite=Lax` cookies.
+2. **Thin Frontend, Backend-Driven:** Keep all calculations, aggregations, exports, and policy checks in Rust APIs. Frontend only renders API responses.
+3. **Structured Error Codes & Validation:** Return consistent HTTP status codes (`400`, `401`, `403`, `404`, `409`, `422`, `500`) with structured JSON `{ error: { code, message, field? } }`. Validate all payloads, date ranges (max 90d), and CSV inputs server-side.
+4. **Performance & Scale (200+ Concurrent Users):**
+   - Use `sqlx::PgPool` with bounded connections, indexed queries, and zero N+1 loops.
+   - Add pagination/limits on list endpoints and streaming responses for CSV exports.
+   - Set request timeouts, payload size limits (e.g. CSV upload cap), and graceful shutdown.

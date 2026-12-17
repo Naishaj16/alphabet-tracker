@@ -95,7 +95,15 @@ flowchart LR
    - `GET /api/manager/team-logs?from=YYYY-MM-DD&to=YYYY-MM-DD` → `200` (`WITH RECURSIVE` over `staff.manager_id`, or `snapshot_manager_id` for historical views).
    - `GET /api/admin/productivity?from=YYYY-MM-DD&to=YYYY-MM-DD` → `200` (logged vs. `expected_daily_minutes`, category breakdowns; max 90-day range).
    - `GET /api/admin/export?from=YYYY-MM-DD&to=YYYY-MM-DD` → `200 text/csv` stream (max 90-day range; formula-injection escaping for `=`, `+`, `-`, `@`). PDF export uses browser `window.print()` / `@media print`.
-5. **Phase 2 AI Readiness:**
+5. **In-App Bug Reporter & Debug Bundle (Admin-Only):**
+   - **Access:** Restricted to `Admin` role only (both UI widget and `POST/GET/PATCH /api/admin/tickets`).
+   - **Built-In "How to Use" Guide:** Displayed inline inside the widget so no manual onboarding is needed:
+     1. Click **Start Recording**
+     2. Reproduce the issue (clicks, inputs, navigation)
+     3. Click **Stop**, add a short note, and **Submit**
+   - **Capture Scope (Photos + Context, No Video):** Viewport PNGs on Start, click/API error (throttled, max 8 PNGs), and Stop; action timeline; last 20 `fetch` requests/responses (with `request_id` and scrubbed `Cookie`/`Authorization`/`sid`); and console errors.
+   - **Storage & Admin View:** Stored in `support_tickets` (`id`, `reporter_id`, `route`, `description`, `actions_json`, `network_json`, `console_json`, `screenshots`, `status`, `created_at`) with a 5 MB payload cap and rate limiting. `/admin/tickets` provides a one-click **Copy Debug Bundle** (structured Markdown/JSON) for instant debugging.
+6. **Phase 2 AI Readiness:**
    - Phase 2 aggregates `time_blocks` + `categories` via SQL; only compact summary JSON is sent to LLMs.
 
 ---
@@ -117,6 +125,8 @@ flowchart LR
 - **Authentication & RBAC:** Server-handled Google OAuth 2.0 / OIDC (`state` + `nonce` + PKCE) restricted to `@alphabet.school` (`hd=alphabet.school`, `email_verified`, `LOWER(email)`, `google_sub` lock) against pre-imported active `staff` records. HTTP-only `Secure`/`SameSite=Lax` session cookies. Role middleware enforces `Staff` (own records), `Manager` (recursive subordinates via `WITH RECURSIVE`), and `Admin` (org-wide + imports).
 - **Server-Side Timezone Truth:** Cutoff (`work_date < today_ist`) is computed strictly on the server in `Asia/Kolkata`; client timestamps are logged for audit only, never trusted for policy.
 - **Data Integrity:** `time_block_audit_logs` is append-only (no `UPDATE`/`DELETE` grants for app role).
+- **API Validation & Error Schema:** All endpoints return consistent HTTP status codes (`400`, `401`, `403`, `404`, `409`, `422`, `500`) with structured JSON `{ error: { code, message, field? } }`. All inputs, date ranges (max 90d), and CSV payloads (5 MB max) are validated server-side.
+- **Scale & Hardening (200+ Users):** Bounded `sqlx::PgPool` connections with `statement_timeout`, zero N+1 queries, pagination on list endpoints, request timeouts, rate limiting on `/api/auth/*` and `/api/admin/staff/import/*`, and security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`).
 
 ---
 
@@ -130,8 +140,10 @@ flowchart LR
 
 ## Testing & Rollout Plan
 
-1. **Unit & Integration Tests:**
-   - Rust `sqlx::test` suite covering IST midnight boundary (`23:59:59 IST` vs `00:00:01 IST`), `edited_after_cutoff` flagging, two-pass CSV import with cycle detection, and `WITH RECURSIVE` manager visibility.
+1. **Pre-Commit Quality Gates (Mandatory Every Commit):**
+   - **Lint & Static Checks:** Run formatting, linting, and type checks before every commit (Rust: `cargo fmt --check`, `cargo clippy -- -D warnings`; Frontend: `eslint`, `tsc --noEmit`).
+   - **Unit & Integration Tests:** Rust `sqlx::test` suite covering IST midnight boundary (`23:59:59 IST` vs `00:00:01 IST`), `edited_after_cutoff` flagging, two-pass CSV import with cycle detection, and `WITH RECURSIVE` manager visibility.
+   - **E2E Test Suite (Autogrowing):** Create and execute end-to-end tests (Playwright) covering core Staff, Manager, and Admin flows before every commit. New features/bug fixes must add corresponding E2E test cases so coverage autogrows with the project.
+2. **CI & Rollout:**
    - `arm64` container smoke test in CI before deployment.
-2. **Rollout:**
    - Deploy Phase 1 to staging on AWS Graviton (`t4g`), run dry-run CSV import with school roster, verify Manager/Admin dashboards, then cut over to production.

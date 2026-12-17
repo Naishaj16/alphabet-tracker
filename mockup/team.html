@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Team Logs — Alphabet Tracker</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-mount"></div>
+
+    <main class="main">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Team Time-Block Logs</h1>
+          <p class="page-subtitle">Recursive reporting tree (<span class="mono">WITH RECURSIVE</span> over <span class="mono">manager_id</span>)</p>
+        </div>
+        <div class="header-actions">
+          <input type="date" id="from-date" style="width:auto;" onchange="render()">
+          <span style="color:var(--text-muted);">to</span>
+          <input type="date" id="to-date" style="width:auto;" onchange="render()">
+          <select id="scope-select" style="width:auto;" onchange="render()">
+            <option value="recursive">All Recursive Reports</option>
+            <option value="direct">Direct Reports Only</option>
+          </select>
+          <select id="tree-mode" style="width:auto;" onchange="render()">
+            <option value="current">Current manager_id</option>
+            <option value="snapshot">Historical snapshot_manager_id</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="kpi-grid" style="grid-template-columns: repeat(3, 1fr);">
+        <div class="kpi-card">
+          <div class="kpi-label">Visible Team Members</div>
+          <div class="kpi-value tabular" id="kpi-members">0</div>
+          <div class="kpi-meta" id="kpi-manager-note"></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Team Logged Hours</div>
+          <div class="kpi-value tabular" id="kpi-team-hours">0h 00m</div>
+          <div class="kpi-meta">Selected date range</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Late Edits Flagged</div>
+          <div class="kpi-value tabular" id="kpi-team-late">0</div>
+          <div class="kpi-meta">Post-midnight IST edits</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px;">
+        <div class="card-header">
+          <h2 class="card-title">Reporting Tree Summary</h2>
+          <input type="text" id="search-input" placeholder="Filter staff name..." style="width:220px;" oninput="render()">
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Staff Member</th>
+                <th>Role</th>
+                <th>Reports To</th>
+                <th>Logged Hours</th>
+                <th>Late Edits</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="team-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" id="detail-card" style="display:none;">
+        <div class="card-header">
+          <h2 class="card-title" id="detail-title">Time Blocks</h2>
+          <button type="button" class="btn btn-sm" onclick="document.getElementById('detail-card').style.display='none'">Close</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Work Date (IST)</th>
+                <th>Time</th>
+                <th>Category</th>
+                <th>Activity</th>
+                <th>Cutoff Status</th>
+              </tr>
+            </thead>
+            <tbody id="detail-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="data.js"></script>
+  <script>
+    function getRecursiveReports(staffList, managerId, directOnly) {
+      if (directOnly) return staffList.filter(s => s.manager_id === managerId);
+      const result = [];
+      const queue = [managerId];
+      const visited = new Set([managerId]);
+      while (queue.length) {
+        const curr = queue.shift();
+        for (const s of staffList) {
+          if (s.manager_id === curr && !visited.has(s.id)) {
+            visited.add(s.id);
+            result.push(s);
+            queue.push(s.id);
+          }
+        }
+      }
+      return result;
+    }
+
+    function init() {
+      document.getElementById('sidebar-mount').innerHTML = renderSidebar('team');
+      const today = getTodayIST();
+      document.getElementById('from-date').value = shiftDate(today, -2);
+      document.getElementById('to-date').value = today;
+      render();
+    }
+
+    function render() {
+      const state = loadState();
+      const user = state.staff.find(s => s.email === state.currentUserEmail) || state.staff[1];
+      const from = document.getElementById('from-date').value;
+      const to = document.getElementById('to-date').value;
+      const directOnly = document.getElementById('scope-select').value === 'direct';
+      const useSnapshot = document.getElementById('tree-mode').value === 'snapshot';
+      const q = document.getElementById('search-input').value.trim().toLowerCase();
+
+      // If current user is staff, show Rahul's team as preview with a note; if admin, show all; if manager, show recursive
+      let reports;
+      if (user.role === 'admin') {
+        reports = state.staff.filter(s => s.id !== user.id);
+        document.getElementById('kpi-manager-note').textContent = 'Admin: all organization staff';
+      } else if (user.role === 'manager') {
+        reports = getRecursiveReports(state.staff, user.id, directOnly);
+        document.getElementById('kpi-manager-note').textContent = `Under ${user.name}`;
+      } else {
+        reports = getRecursiveReports(state.staff, 's-2', directOnly);
+        document.getElementById('kpi-manager-note').textContent = 'Previewing Rahul Menon’s team';
+      }
+
+      if (q) reports = reports.filter(r => r.name.toLowerCase().includes(q));
+
+      let totalTeamMins = 0;
+      let totalLate = 0;
+
+      const tbody = document.getElementById('team-tbody');
+      tbody.innerHTML = reports.map(r => {
+        const blocks = state.time_blocks.filter(b => {
+          if (b.work_date < from || b.work_date > to) return false;
+          if (useSnapshot && user.role === 'manager') {
+            return b.staff_id === r.id && b.snapshot_manager_id === user.id;
+          }
+          return b.staff_id === r.id;
+        });
+        const mins = blocks.reduce((acc, b) => acc + (timeToMinutes(b.end_time) - timeToMinutes(b.start_time)), 0);
+        const late = blocks.filter(b => b.edited_after_cutoff).length;
+        totalTeamMins += mins;
+        totalLate += late;
+        const mgr = state.staff.find(m => m.id === r.manager_id);
+
+        return `
+          <tr>
+            <td>
+              <div style="font-weight:600;">${r.name}</div>
+              <div class="mono" style="color:var(--text-muted);">${r.employee_id} • ${r.email}</div>
+            </td>
+            <td><span class="badge badge-neutral">${r.role}</span></td>
+            <td>${mgr ? mgr.name : '—'}</td>
+            <td class="tabular" style="font-weight:600;">${formatMinutes(mins)}</td>
+            <td>${late > 0 ? `<span class="badge badge-warning">${late} late</span>` : '<span class="badge badge-success">On time</span>'}</td>
+            <td style="text-align:right;">
+              <button type="button" class="btn btn-sm" onclick="showMemberBlocks('${r.id}')">View Blocks (${blocks.length})</button>
+            </td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">No matching team members.</td></tr>';
+
+      document.getElementById('kpi-members').textContent = String(reports.length);
+      document.getElementById('kpi-team-hours').textContent = formatMinutes(totalTeamMins);
+      document.getElementById('kpi-team-late').textContent = String(totalLate);
+    }
+
+    function showMemberBlocks(staffId) {
+      const state = loadState();
+      const member = state.staff.find(s => s.id === staffId);
+      const from = document.getElementById('from-date').value;
+      const to = document.getElementById('to-date').value;
+      const blocks = state.time_blocks
+        .filter(b => b.staff_id === staffId && b.work_date >= from && b.work_date <= to)
+        .sort((a, b) => b.work_date.localeCompare(a.work_date) || a.start_time.localeCompare(b.start_time));
+
+      document.getElementById('detail-title').textContent = `${member.name} — Time Blocks (${from} to ${to})`;
+      document.getElementById('detail-tbody').innerHTML = blocks.map(b => {
+        const cat = state.categories.find(c => c.id === b.category_id);
+        return `
+          <tr>
+            <td class="mono">${b.work_date}</td>
+            <td class="tabular">${b.start_time} – ${b.end_time}</td>
+            <td><span class="badge badge-primary">${cat ? cat.name : 'Other'}</span></td>
+            <td>${b.activity}</td>
+            <td>${b.edited_after_cutoff ? '<span class="badge badge-warning">edited_after_cutoff</span>' : '<span class="badge badge-success">Same-day IST</span>'}</td>
+          </tr>
+        `;
+      }).join('') || '<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">No blocks logged in this range.</td></tr>';
+
+      document.getElementById('detail-card').style.display = 'block';
+      document.getElementById('detail-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    init();
+  </script>
+</body>
+</html>

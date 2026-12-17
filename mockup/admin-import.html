@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bulk Staff Import — Alphabet Tracker</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .dropzone {
+      border: 2px dashed var(--border-strong);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      text-align: center;
+      background: #fafbfc;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone:hover { border-color: var(--primary); background: var(--primary-soft); }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-mount"></div>
+
+    <main class="main">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Two-Pass Bulk Staff Import</h1>
+          <p class="page-subtitle">Dry-run CSV preview, <span class="mono">payload_hash</span> verification, and DFS cycle detection</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn btn-sm" onclick="loadSample(false)">Load Valid Sample CSV</button>
+          <button type="button" class="btn btn-sm" onclick="loadSample(true)">Load CSV with Cycle Error</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px;">
+        <div class="card-header">
+          <h2 class="card-title">1. Upload CSV Roster</h2>
+          <span class="mono" style="color:var(--text-muted);">Headers: employee_id,email,name,role,manager_employee_id,expected_daily_minutes</span>
+        </div>
+        <div class="card-body">
+          <div class="dropzone" onclick="document.getElementById('csv-file').click()">
+            <div style="font-weight:600; margin-bottom:4px;">Click to select a CSV file</div>
+            <div style="font-size:12px; color:var(--text-muted);">Or use the sample CSV buttons above to test preview &amp; cycle detection</div>
+            <input type="file" id="csv-file" accept=".csv,text/csv" style="display:none;" onchange="handleFile(this.files[0])">
+          </div>
+          <div class="form-group" style="margin-top:14px; margin-bottom:0;">
+            <label for="csv-raw">CSV Payload</label>
+            <textarea id="csv-raw" rows="6" class="mono" placeholder="employee_id,email,name,role,manager_employee_id,expected_daily_minutes"></textarea>
+          </div>
+          <div style="margin-top:12px; display:flex; justify-content:flex-end;">
+            <button type="button" class="btn btn-primary" onclick="runPreview()">Run Dry-Run Preview</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="preview-card" class="card" style="display:none;">
+        <div class="card-header">
+          <h2 class="card-title">2. Dry-Run Preview Result</h2>
+          <span class="mono" id="payload-hash" style="color:var(--text-muted);"></span>
+        </div>
+        <div class="card-body">
+          <div id="preview-summary" style="margin-bottom:14px;"></div>
+          <div id="errors-wrap" class="table-wrap" style="display:none; margin-bottom:16px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Row</th>
+                  <th>Field</th>
+                  <th>Validation / Cycle Error</th>
+                </tr>
+              </thead>
+              <tbody id="errors-tbody"></tbody>
+            </table>
+          </div>
+          <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <button type="button" id="commit-btn" class="btn btn-primary" onclick="commitImport()">Commit Import</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="data.js"></script>
+  <script>
+    let parsedRows = [];
+    let currentHash = '';
+
+    function init() {
+      document.getElementById('sidebar-mount').innerHTML = renderSidebar('admin-import');
+    }
+
+    function loadSample(withCycle) {
+      const validCsv = [
+        'employee_id,email,name,role,manager_employee_id,expected_daily_minutes',
+        'EMP007,vikram.singh@alphabet.school,Vikram Singh,staff,EMP002,480',
+        'EMP008,neha.kapoor@alphabet.school,Neha Kapoor,staff,EMP005,480'
+      ].join('\n');
+
+      const cycleCsv = [
+        'employee_id,email,name,role,manager_employee_id,expected_daily_minutes',
+        'EMP010,alpha@alphabet.school,Alpha Teacher,staff,EMP011,480',
+        'EMP011,beta@alphabet.school,Beta Lead,manager,EMP010,480'
+      ].join('\n');
+
+      document.getElementById('csv-raw').value = withCycle ? cycleCsv : validCsv;
+      runPreview();
+    }
+
+    function handleFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        document.getElementById('csv-raw').value = e.target.result;
+        runPreview();
+      };
+      reader.readAsText(file);
+    }
+
+    function simpleHash(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return 'sha256:' + (h >>> 0).toString(16).padStart(8, '0');
+    }
+
+    function runPreview() {
+      const raw = document.getElementById('csv-raw').value.trim();
+      if (!raw) return;
+      const lines = raw.split(/\r?\n/).filter(Boolean);
+      const headers = lines[0].split(',').map(s => s.trim());
+      const expected = ['employee_id', 'email', 'name', 'role', 'manager_employee_id', 'expected_daily_minutes'];
+      const errors = [];
+      parsedRows = [];
+
+      if (expected.some((h, i) => headers[i] !== h)) {
+        errors.push({ row: 1, field: 'header', message: `Expected headers: ${expected.join(',')}` });
+      } else {
+        for (let i = 1; i < lines.length; i++) {
+          const cols = lines[i].split(',').map(s => s.trim());
+          const rowObj = {
+            employee_id: cols[0] || '',
+            email: cols[1] || '',
+            name: cols[2] || '',
+            role: cols[3] || '',
+            manager_employee_id: cols[4] || '',
+            expected_daily_minutes: Number(cols[5] || 480)
+          };
+          if (!rowObj.employee_id) errors.push({ row: i + 1, field: 'employee_id', message: 'Required' });
+          if (!rowObj.email.endsWith('@alphabet.school')) errors.push({ row: i + 1, field: 'email', message: 'Must end with @alphabet.school' });
+          if (!['staff', 'manager', 'admin'].includes(rowObj.role)) errors.push({ row: i + 1, field: 'role', message: 'Must be staff, manager, or admin' });
+          parsedRows.push(rowObj);
+        }
+      }
+
+      // DFS cycle detection on manager_employee_id
+      const mgrMap = new Map();
+      const state = loadState();
+      state.staff.forEach(s => {
+        const mgr = state.staff.find(m => m.id === s.manager_id);
+        mgrMap.set(s.employee_id, mgr ? mgr.employee_id : null);
+      });
+      parsedRows.forEach(r => mgrMap.set(r.employee_id, r.manager_employee_id || null));
+
+      for (const r of parsedRows) {
+        const seen = new Set();
+        let curr = r.employee_id;
+        while (curr && mgrMap.get(curr)) {
+          if (seen.has(curr)) {
+            errors.push({ row: '-', field: 'manager_employee_id', message: `Cycle detected involving ${curr}` });
+            break;
+          }
+          seen.add(curr);
+          curr = mgrMap.get(curr);
+        }
+      }
+
+      currentHash = simpleHash(raw);
+      document.getElementById('payload-hash').textContent = `payload_hash: ${currentHash}`;
+      document.getElementById('preview-card').style.display = 'block';
+
+      const summary = document.getElementById('preview-summary');
+      const errWrap = document.getElementById('errors-wrap');
+      const commitBtn = document.getElementById('commit-btn');
+
+      if (errors.length === 0) {
+        summary.innerHTML = `<span class="badge badge-success">Valid: ${parsedRows.length} rows ready to upsert</span>`;
+        errWrap.style.display = 'none';
+        commitBtn.disabled = false;
+      } else {
+        summary.innerHTML = `<span class="badge badge-danger">${errors.length} error(s) found — commit blocked</span>`;
+        errWrap.style.display = 'block';
+        document.getElementById('errors-tbody').innerHTML = errors.map(e => `
+          <tr>
+            <td class="mono">${e.row}</td>
+            <td class="mono">${e.field}</td>
+            <td style="color:var(--danger);">${e.message}</td>
+          </tr>
+        `).join('');
+        commitBtn.disabled = true;
+      }
+    }
+
+    function commitImport() {
+      const state = loadState();
+      let upserted = 0;
+      for (const r of parsedRows) {
+        const existing = state.staff.find(s => s.employee_id === r.employee_id);
+        if (existing) {
+          existing.email = r.email;
+          existing.name = r.name;
+          existing.role = r.role;
+          existing.expected_daily_minutes = r.expected_daily_minutes;
+        } else {
+          state.staff.push({
+            id: `s-${Date.now()}-${upserted}`,
+            employee_id: r.employee_id,
+            email: r.email,
+            name: r.name,
+            role: r.role,
+            manager_id: null,
+            expected_daily_minutes: r.expected_daily_minutes,
+            is_active: true
+          });
+        }
+        upserted++;
+      }
+      // Resolve manager_id
+      for (const r of parsedRows) {
+        const s = state.staff.find(x => x.employee_id === r.employee_id);
+        const mgr = state.staff.find(x => x.employee_id === r.manager_employee_id);
+        if (s && mgr) s.manager_id = mgr.id;
+      }
+      saveState(state);
+      document.getElementById('preview-summary').innerHTML =
+        `<span class="badge badge-success">Committed! Upserted ${upserted} staff records.</span>`;
+      document.getElementById('commit-btn').disabled = true;
+    }
+
+    init();
+  </script>
+</body>
+</html>

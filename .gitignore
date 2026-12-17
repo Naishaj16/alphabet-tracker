@@ -1,19 +1,25 @@
+# Rust / Backend
+/backend/target/
+**/*.rs.bk
+Cargo.lock
+
+# Frontend / Node
+node_modules/
+/frontend/dist/
+/frontend/.vite/
+*.local
+
+# Playwright / E2E
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
 # Environment & Secrets
 .env
 .env.*
 !.env.example
 
-# Rust
-target/
-
-# Node / React (Vite)
-node_modules/
-dist/
-.vite/
-*.local
-
-# OS & Editors
+# OS / Editor
 .DS_Store
-.vscode/
-.idea/
 *.swp

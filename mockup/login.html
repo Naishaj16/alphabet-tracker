@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign In — Alphabet Tracker</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .login-wrap {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: radial-gradient(circle at top, #eef2ff 0%, #f8fafc 55%);
+    }
+    .login-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 32px;
+      box-shadow: var(--shadow-md);
+    }
+    .google-btn {
+      width: 100%;
+      padding: 10px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      cursor: pointer;
+      color: var(--text);
+      transition: background 0.12s;
+    }
+    .google-btn:hover { background: var(--surface-muted); }
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 22px 0 14px;
+      color: var(--text-subtle);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .divider::before, .divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+    .demo-list { display: flex; flex-direction: column; gap: 8px; }
+    .demo-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      cursor: pointer;
+      background: #fafbfc;
+      text-align: left;
+    }
+    .demo-item:hover { border-color: var(--primary); background: var(--primary-soft); }
+  </style>
+</head>
+<body>
+  <div class="login-wrap">
+    <div class="login-card">
+      <div style="display:flex; align-items:center; gap:10px; margin-bottom:20px;">
+        <span class="brand-mark">A</span>
+        <div>
+          <div style="font-weight:700; font-size:16px; letter-spacing:-0.02em;">Alphabet Tracker</div>
+          <div style="font-size:12px; color:var(--text-muted);">Staff Time-Block &amp; Productivity</div>
+        </div>
+      </div>
+
+      <h1 style="margin:0 0 6px; font-size:20px; font-weight:700;">Sign in to your workspace</h1>
+      <p style="margin:0 0 16px; font-size:13px; color:var(--text-muted);">
+        Restricted to <span class="mono">@alphabet.school</span> Google accounts via server-handled OIDC.
+      </p>
+
+      <div id="auth-error" style="display:none; background:var(--danger-soft); color:var(--danger); border:1px solid #fecaca; border-radius:var(--radius); padding:10px 12px; font-size:12px; margin-bottom:14px;"></div>
+
+      <button type="button" class="google-btn" onclick="signInAs('ananya.rao@alphabet.school', 'calendar.html')">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"/>
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"/>
+          <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"/>
+          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"/>
+        </svg>
+        Continue with Google
+      </button>
+
+      <div class="divider">Demo Role Quick-Switch</div>
+      <div class="demo-list">
+        <button type="button" class="demo-item" onclick="signInAs('ananya.rao@alphabet.school', 'calendar.html')">
+          <div>
+            <div style="font-weight:600; font-size:13px;">Ananya Rao</div>
+            <div class="mono" style="color:var(--text-muted);">ananya.rao@alphabet.school</div>
+          </div>
+          <span class="badge badge-neutral">Staff</span>
+        </button>
+        <button type="button" class="demo-item" onclick="signInAs('rahul.menon@alphabet.school', 'team.html')">
+          <div>
+            <div style="font-weight:600; font-size:13px;">Rahul Menon</div>
+            <div class="mono" style="color:var(--text-muted);">rahul.menon@alphabet.school</div>
+          </div>
+          <span class="badge badge-primary">Manager</span>
+        </button>
+        <button type="button" class="demo-item" onclick="signInAs('meera.iyer@alphabet.school', 'admin-dashboard.html')">
+          <div>
+            <div style="font-weight:600; font-size:13px;">Meera Iyer</div>
+            <div class="mono" style="color:var(--text-muted);">meera.iyer@alphabet.school</div>
+          </div>
+          <span class="badge badge-success">Admin</span>
+        </button>
+        <button type="button" class="demo-item" onclick="showForbidden('external.user@gmail.com', 'Domain must be @alphabet.school (hd=alphabet.school)')">
+          <div>
+            <div style="font-weight:600; font-size:13px;">External / Inactive User</div>
+            <div class="mono" style="color:var(--text-muted);">external.user@gmail.com</div>
+          </div>
+          <span class="badge badge-danger">403 Test</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script>
+    function signInAs(email, dest) {
+      const state = loadState();
+      state.currentUserEmail = email;
+      saveState(state);
+      window.location.href = dest;
+    }
+    function showForbidden(email, reason) {
+      const el = document.getElementById('auth-error');
+      el.innerHTML = `<strong>403 Forbidden:</strong> <span class="mono">${email}</span> rejected. ${reason}.`;
+      el.style.display = 'block';
+    }
+  </script>
+</body>
+</html>
