@@ -128,6 +128,14 @@ async fn main() {
         .route("/api/auth/logout", post(auth::logout))
         .route("/api/auth/me", get(auth::me))
         .route(
+            "/api/admin/staff",
+            get(admin_import::list_staff),
+        )
+        .route(
+            "/api/admin/staff/{id}",
+            patch(admin_import::update_staff),
+        )
+        .route(
             "/api/admin/categories",
             get(admin_import::list_categories).post(admin_import::create_category),
         )
@@ -159,6 +167,10 @@ async fn main() {
         .route(
             "/api/admin/ai-insights",
             get(ai_insights::admin_ai_insights),
+        )
+        .route(
+            "/api/admin/staff-evaluations",
+            get(ai_insights::admin_staff_evaluations),
         )
         .route("/api/admin/export", get(dashboards::admin_export_csv))
         .route(

@@ -1,4 +1,8 @@
-use crate::{auth::AuthUser, error::AppError, state::AppState};
+use crate::{
+    auth::{AuthUser, StaffRole},
+    error::AppError,
+    state::AppState,
+};
 use axum::{
     extract::{Path, State},
     http::StatusCode,
@@ -13,6 +17,8 @@ use uuid::Uuid;
 pub struct TicketDto {
     pub id: Uuid,
     pub reporter_id: Uuid,
+    pub reporter_name: String,
+    pub reporter_email: String,
     pub route: String,
     pub description: String,
     pub actions_json: Value,
@@ -43,7 +49,6 @@ pub async fn create_ticket(
     State(state): State<AppState>,
     Json(req): Json<CreateTicketReq>,
 ) -> Result<(StatusCode, Json<TicketDto>), AppError> {
-    user.require_admin()?;
     let description = req.description.trim().to_string();
     if description.is_empty() {
         return Err(AppError::BadRequest {
@@ -63,9 +68,15 @@ pub async fn create_ticket(
 
     let row = sqlx::query_as::<_, TicketDto>(
         r#"
-        INSERT INTO support_tickets (reporter_id, route, description, actions_json, network_json, console_json, screenshots)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
-        RETURNING id, reporter_id, route, description, actions_json, network_json, console_json, screenshots, status, created_at
+        WITH inserted AS (
+            INSERT INTO support_tickets (reporter_id, route, description, actions_json, network_json, console_json, screenshots)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            RETURNING *
+        )
+        SELECT t.id, t.reporter_id, s.name AS reporter_name, s.email AS reporter_email,
+               t.route, t.description, t.actions_json, t.network_json, t.console_json, t.screenshots, t.status, t.created_at
+        FROM inserted t
+        JOIN staff s ON s.id = t.reporter_id
         "#,
     )
     .bind(user.id)
@@ -86,17 +97,35 @@ pub async fn list_tickets(
     user: AuthUser,
     State(state): State<AppState>,
 ) -> Result<Json<Vec<TicketDto>>, AppError> {
-    user.require_admin()?;
-    let rows = sqlx::query_as::<_, TicketDto>(
-        r#"
-        SELECT id, reporter_id, route, description, actions_json, network_json, console_json, screenshots, status, created_at
-        FROM support_tickets
-        ORDER BY created_at DESC
-        LIMIT 100
-        "#,
-    )
-    .fetch_all(&state.pool)
-    .await
+    let rows = if user.role == StaffRole::Admin {
+        sqlx::query_as::<_, TicketDto>(
+            r#"
+            SELECT t.id, t.reporter_id, s.name AS reporter_name, s.email AS reporter_email,
+                   t.route, t.description, t.actions_json, t.network_json, t.console_json, t.screenshots, t.status, t.created_at
+            FROM support_tickets t
+            JOIN staff s ON s.id = t.reporter_id
+            ORDER BY t.created_at DESC
+            LIMIT 100
+            "#,
+        )
+        .fetch_all(&state.pool)
+        .await
+    } else {
+        sqlx::query_as::<_, TicketDto>(
+            r#"
+            SELECT t.id, t.reporter_id, s.name AS reporter_name, s.email AS reporter_email,
+                   t.route, t.description, t.actions_json, t.network_json, t.console_json, t.screenshots, t.status, t.created_at
+            FROM support_tickets t
+            JOIN staff s ON s.id = t.reporter_id
+            WHERE t.reporter_id = $1
+            ORDER BY t.created_at DESC
+            LIMIT 100
+            "#,
+        )
+        .bind(user.id)
+        .fetch_all(&state.pool)
+        .await
+    }
     .map_err(|e| AppError::Internal(e.to_string()))?;
 
     Ok(Json(rows))
@@ -120,10 +149,16 @@ pub async fn update_ticket_status(
 
     let row = sqlx::query_as::<_, TicketDto>(
         r#"
-        UPDATE support_tickets
-        SET status = $1
-        WHERE id = $2
-        RETURNING id, reporter_id, route, description, actions_json, network_json, console_json, screenshots, status, created_at
+        WITH updated AS (
+            UPDATE support_tickets
+            SET status = $1
+            WHERE id = $2
+            RETURNING *
+        )
+        SELECT t.id, t.reporter_id, s.name AS reporter_name, s.email AS reporter_email,
+               t.route, t.description, t.actions_json, t.network_json, t.console_json, t.screenshots, t.status, t.created_at
+        FROM updated t
+        JOIN staff s ON s.id = t.reporter_id
         "#,
     )
     .bind(&status)

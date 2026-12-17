@@ -5,13 +5,16 @@ import {
   type Category,
   type ImportPreviewResponse,
   type ProductivityResponse,
+  type StaffEvaluationsResponse,
+  type StaffMember,
+  type StaffRole,
   type StaffUser,
   type SupportTicket,
   type TeamLog,
   type TimeBlock,
 } from './api';
 
-type Route = 'calendar' | 'team' | 'import' | 'dashboard' | 'tickets';
+type Route = 'calendar' | 'team' | 'staff' | 'import' | 'dashboard' | 'tickets';
 
 export default function App() {
   const [user, setUser] = useState<StaffUser | null>(null);
@@ -26,6 +29,8 @@ export default function App() {
   const [teamLogs, setTeamLogs] = useState<TeamLog[]>([]);
   const [productivity, setProductivity] = useState<ProductivityResponse | null>(null);
   const [aiInsights, setAiInsights] = useState<AiInsightsResponse | null>(null);
+  const [evaluations, setEvaluations] = useState<StaffEvaluationsResponse | null>(null);
+  const [staffList, setStaffList] = useState<StaffMember[]>([]);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
 
   const [activity, setActivity] = useState('');
@@ -64,6 +69,9 @@ export default function App() {
     } else if (route === 'dashboard') {
       api.productivity(date, date).then(setProductivity).catch((e: Error) => setError(e.message));
       api.aiInsights(date, date).then(setAiInsights).catch(() => {});
+      api.staffEvaluations(date, date).then(setEvaluations).catch(() => {});
+    } else if (route === 'staff') {
+      api.listStaff().then(setStaffList).catch((e: Error) => setError(e.message));
     } else if (route === 'tickets') {
       api.listTickets().then(setTickets).catch((e: Error) => setError(e.message));
     }
@@ -91,6 +99,20 @@ export default function App() {
             </svg>
             Sign in with Google
           </a>
+          {import.meta.env.DEV && (
+            <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <p className="muted" style={{ fontSize: 12, margin: 0 }}>Development Direct Login</p>
+              <a className="btn secondary" href="/api/auth/dev-login?email=admin@alphabet.school">
+                Login as Admin
+              </a>
+              <a className="btn secondary" href="/api/auth/dev-login?email=manager@alphabet.school">
+                Login as Manager
+              </a>
+              <a className="btn secondary" href="/api/auth/dev-login?email=staff@alphabet.school">
+                Login as Staff
+              </a>
+            </div>
+          )}
           <p className="hint">Protected by Alphabet School SSO</p>
         </div>
       </section>
@@ -172,14 +194,17 @@ export default function App() {
               <button className={`nav-btn ${route === 'dashboard' ? 'active' : ''}`} onClick={() => setRoute('dashboard')}>
                 Dashboard
               </button>
+              <button className={`nav-btn ${route === 'staff' ? 'active' : ''}`} onClick={() => setRoute('staff')}>
+                Manage Staff
+              </button>
               <button className={`nav-btn ${route === 'import' ? 'active' : ''}`} onClick={() => setRoute('import')}>
                 Import Staff
               </button>
-              <button className={`nav-btn ${route === 'tickets' ? 'active' : ''}`} onClick={() => setRoute('tickets')}>
-                Bug Tickets
-              </button>
             </>
           )}
+          <button className={`nav-btn ${route === 'tickets' ? 'active' : ''}`} onClick={() => setRoute('tickets')}>
+            Bug Tickets
+          </button>
         </nav>
         <div className="sidebar-footer">
           <div className="user-info">
@@ -198,41 +223,101 @@ export default function App() {
         {route === 'calendar' && (
           <section className="view active">
             <div className="toolbar">
-              <h2>Time Calendar</h2>
+              <div>
+                <h2>Staff Portal — Time Calendar</h2>
+                <p className="muted">Log daily tasks in IST (Asia/Kolkata). Post-midnight edits are flagged.</p>
+              </div>
               <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
             </div>
-            <form className="card" onSubmit={handleCreateBlock} style={{ marginBottom: 16 }}>
+
+            <div className="kpi-grid" style={{ marginBottom: 16 }}>
+              <div className="kpi-card">
+                <span className="kpi-label">Logged Today</span>
+                <strong className="kpi-value">
+                  {(
+                    blocks.reduce(
+                      (acc, b) => acc + (new Date(b.end_at).getTime() - new Date(b.start_at).getTime()) / 3600000,
+                      0
+                    )
+                  ).toFixed(1)}h
+                </strong>
+              </div>
+              <div className="kpi-card">
+                <span className="kpi-label">Daily Target</span>
+                <strong className="kpi-value">{(user.expected_daily_minutes / 60).toFixed(1)}h</strong>
+              </div>
+              <div className="kpi-card">
+                <span className="kpi-label">Blocks Logged</span>
+                <strong className="kpi-value">{blocks.length}</strong>
+              </div>
+            </div>
+
+            <form className="card" onSubmit={handleCreateBlock} style={{ marginBottom: 16, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <input type="time" value={startHour} onChange={(e) => setStartHour(e.target.value)} required />
+              <span>to</span>
               <input type="time" value={endHour} onChange={(e) => setEndHour(e.target.value)} required />
-              <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+              <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} required>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
               </select>
               <input
                 type="text"
-                placeholder="Activity description"
+                placeholder="What did you work on?"
                 value={activity}
                 onChange={(e) => setActivity(e.target.value)}
+                style={{ flex: 1, minWidth: 200 }}
                 required
               />
-              <button className="btn primary" type="submit">Log Block</button>
+              <button className="btn primary" type="submit">Log Task</button>
             </form>
+
             <div className="card">
-              {blocks.map((b) => (
-                <div key={b.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0' }}>
-                  <span>
-                    {b.start_at} – {b.end_at}: {b.activity}{' '}
-                    {b.edited_after_cutoff && <span className="badge warning">Edited after cutoff</span>}
-                  </span>
-                  <button
-                    className="btn secondary"
-                    onClick={() => api.deleteTimeBlock(b.id).then(() => setBlocks((p) => p.filter((x) => x.id !== b.id)))}
-                  >
-                    Delete
-                  </button>
-                </div>
-              ))}
+              <h3>Tasks for {date}</h3>
+              {blocks.length === 0 ? (
+                <p className="muted">No tasks logged for this date yet.</p>
+              ) : (
+                blocks.map((b) => {
+                  const catName = categories.find((c) => c.id === b.category_id)?.name ?? 'Task';
+                  const startLabel = new Date(b.start_at).toLocaleTimeString('en-IN', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    timeZone: 'Asia/Kolkata',
+                  });
+                  const endLabel = new Date(b.end_at).toLocaleTimeString('en-IN', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    timeZone: 'Asia/Kolkata',
+                  });
+                  return (
+                    <div
+                      key={b.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '10px 0',
+                        borderBottom: '1px solid #f3f4f6',
+                      }}
+                    >
+                      <div>
+                        <strong>{startLabel} – {endLabel}</strong>{' '}
+                        <span className="badge">{catName}</span>{' '}
+                        <span>{b.activity}</span>{' '}
+                        {b.edited_after_cutoff && <span className="badge warning">Edited after cutoff</span>}
+                      </div>
+                      <button
+                        className="btn secondary"
+                        onClick={() =>
+                          api.deleteTimeBlock(b.id).then(() => setBlocks((p) => p.filter((x) => x.id !== b.id)))
+                        }
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </section>
         )}
@@ -292,6 +377,92 @@ export default function App() {
                 )}
               </div>
             )}
+            {evaluations && (
+              <div className="card" style={{ marginTop: 16 }}>
+                <h3>AI Staff Performance Summary</h3>
+                <p className="muted">{evaluations.executive_summary}</p>
+                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <thead>
+                    <tr style={{ textAlign: 'left', borderBottom: '1px solid #e5e7eb' }}>
+                      <th style={{ padding: '8px' }}>Staff</th>
+                      <th style={{ padding: '8px' }}>Logged / Target</th>
+                      <th style={{ padding: '8px' }}>Utilization</th>
+                      <th style={{ padding: '8px' }}>AI Summary</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {evaluations.evaluations.map((ev) => (
+                      <tr key={ev.staff_id} style={{ borderBottom: '1px solid #f3f4f6' }}>
+                        <td style={{ padding: '8px' }}>{ev.name}</td>
+                        <td style={{ padding: '8px' }}>{ev.logged_minutes}m / {ev.expected_minutes}m</td>
+                        <td style={{ padding: '8px' }}>{ev.utilization_percent}%</td>
+                        <td style={{ padding: '8px' }}>{ev.ai_summary}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+
+        {route === 'staff' && (
+          <section className="view active">
+            <div className="toolbar">
+              <h2>Manage Staff</h2>
+              <span className="muted">{staffList.length} staff members</span>
+            </div>
+            <div className="card">
+              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ textAlign: 'left', borderBottom: '1px solid #e5e7eb' }}>
+                    <th style={{ padding: '8px' }}>ID</th>
+                    <th style={{ padding: '8px' }}>Name</th>
+                    <th style={{ padding: '8px' }}>Email</th>
+                    <th style={{ padding: '8px' }}>Role</th>
+                    <th style={{ padding: '8px' }}>Daily Target (min)</th>
+                    <th style={{ padding: '8px' }}>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {staffList.map((s) => (
+                    <tr key={s.id} style={{ borderBottom: '1px solid #f3f4f6' }}>
+                      <td style={{ padding: '8px' }}>{s.employee_id}</td>
+                      <td style={{ padding: '8px' }}>{s.name}</td>
+                      <td style={{ padding: '8px' }}>{s.email}</td>
+                      <td style={{ padding: '8px' }}>
+                        <select
+                          value={s.role}
+                          onChange={(e) => {
+                            const role = e.target.value as StaffRole;
+                            api.updateStaff(s.id, { role }).then((updated) =>
+                              setStaffList((prev) => prev.map((x) => (x.id === s.id ? updated : x)))
+                            ).catch((err: Error) => setError(err.message));
+                          }}
+                        >
+                          <option value="staff">staff</option>
+                          <option value="manager">manager</option>
+                          <option value="admin">admin</option>
+                        </select>
+                      </td>
+                      <td style={{ padding: '8px' }}>{s.expected_daily_minutes}</td>
+                      <td style={{ padding: '8px' }}>
+                        <button
+                          className="btn secondary"
+                          onClick={() =>
+                            api.updateStaff(s.id, { is_active: !s.is_active }).then((updated) =>
+                              setStaffList((prev) => prev.map((x) => (x.id === s.id ? updated : x)))
+                            ).catch((err: Error) => setError(err.message))
+                          }
+                        >
+                          {s.is_active ? 'Active' : 'Inactive'}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </section>
         )}
 
@@ -329,14 +500,50 @@ export default function App() {
             </form>
             <div className="card">
               {tickets.map((t) => (
-                <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0' }}>
-                  <span>[{t.status}] {t.route}: {t.description}</span>
-                  <button
-                    className="btn secondary"
-                    onClick={() => navigator.clipboard.writeText(JSON.stringify(t, null, 2))}
-                  >
-                    Copy Debug Bundle
-                  </button>
+                <div
+                  key={t.id}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '10px 0',
+                    borderBottom: '1px solid #f3f4f6',
+                    gap: 12,
+                  }}
+                >
+                  <div>
+                    <strong>{t.reporter_name}</strong>{' '}
+                    <span className="muted">({t.reporter_email})</span>{' '}
+                    <span className="badge">{t.route}</span>
+                    <div>{t.description}</div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    {user.role === 'admin' ? (
+                      <select
+                        value={t.status}
+                        onChange={(e) =>
+                          api
+                            .updateTicketStatus(t.id, e.target.value)
+                            .then((updated) =>
+                              setTickets((prev) => prev.map((x) => (x.id === t.id ? updated : x)))
+                            )
+                            .catch((err: Error) => setError(err.message))
+                        }
+                      >
+                        <option value="open">open</option>
+                        <option value="in_progress">in_progress</option>
+                        <option value="resolved">resolved</option>
+                      </select>
+                    ) : (
+                      <span className="badge">{t.status}</span>
+                    )}
+                    <button
+                      className="btn secondary"
+                      onClick={() => navigator.clipboard.writeText(JSON.stringify(t, null, 2))}
+                    >
+                      Copy Debug Bundle
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

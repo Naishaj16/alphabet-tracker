@@ -9,6 +9,11 @@ export interface StaffUser {
   expected_daily_minutes: number;
 }
 
+export interface StaffMember extends StaffUser {
+  manager_id: string | null;
+  is_active: boolean;
+}
+
 export interface Category {
   id: string;
   name: string;
@@ -53,6 +58,21 @@ export interface AiInsightsResponse {
   human_review_required: boolean;
 }
 
+export interface StaffEvaluationsResponse {
+  executive_summary: string;
+  evaluations: {
+    staff_id: string;
+    name: string;
+    email: string;
+    logged_minutes: number;
+    expected_minutes: number;
+    utilization_percent: number;
+    post_cutoff_edits: number;
+    ai_summary: string;
+  }[];
+  human_review_required: boolean;
+}
+
 export interface ImportPreviewResponse {
   valid_count: number;
   errors: { row: number; field: string; message: string }[];
@@ -62,6 +82,8 @@ export interface ImportPreviewResponse {
 export interface SupportTicket {
   id: string;
   reporter_id: string;
+  reporter_name: string;
+  reporter_email: string;
   route: string;
   description: string;
   status: string;
@@ -93,6 +115,15 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 export const api = {
   me: () => requestJson<{ staff: StaffUser }>('/api/auth/me'),
   logout: () => requestJson<void>('/api/auth/logout', { method: 'POST' }),
+  listStaff: () => requestJson<StaffMember[]>('/api/admin/staff'),
+  updateStaff: (
+    id: string,
+    body: { role?: StaffRole; is_active?: boolean; expected_daily_minutes?: number }
+  ) =>
+    requestJson<StaffMember>(`/api/admin/staff/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
   listCategories: () => requestJson<Category[]>('/api/admin/categories'),
   listTimeBlocks: (from: string, to: string) =>
     requestJson<TimeBlock[]>(`/api/time-blocks?from=${from}&to=${to}`),
@@ -114,6 +145,8 @@ export const api = {
     requestJson<ProductivityResponse>(`/api/admin/productivity?from=${from}&to=${to}`),
   aiInsights: (from: string, to: string) =>
     requestJson<AiInsightsResponse>(`/api/admin/ai-insights?from=${from}&to=${to}`),
+  staffEvaluations: (from: string, to: string) =>
+    requestJson<StaffEvaluationsResponse>(`/api/admin/staff-evaluations?from=${from}&to=${to}`),
   importPreview: (file: File) => {
     const fd = new FormData();
     fd.append('file', file);
@@ -136,5 +169,10 @@ export const api = {
     requestJson<SupportTicket>('/api/admin/tickets', {
       method: 'POST',
       body: JSON.stringify(body),
+    }),
+  updateTicketStatus: (id: string, status: string) =>
+    requestJson<SupportTicket>(`/api/admin/tickets/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
     }),
 };

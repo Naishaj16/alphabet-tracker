@@ -94,6 +94,25 @@ test('admin can navigate calendar, team, dashboard (with Phase 2 AI insights), i
     })
   );
 
+  await page.route('**/api/admin/staff', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify([
+        {
+          id: 'u2',
+          employee_id: 'STF-001',
+          email: 'staff@alphabet.school',
+          name: 'Anita Sharma',
+          role: 'staff',
+          manager_id: null,
+          expected_daily_minutes: 480,
+          is_active: true,
+        },
+      ]),
+    })
+  );
+
   await page.route('**/api/admin/tickets', (route) =>
     route.fulfill({
       status: 200,
@@ -124,6 +143,10 @@ test('admin can navigate calendar, team, dashboard (with Phase 2 AI insights), i
 
   await page.getByRole('button', { name: 'Dashboard' }).click();
   await expect(page.getByText('Productivity Trend: UP (12.5%)')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Manage Staff' }).click();
+  await expect(page.getByRole('heading', { name: 'Manage Staff' })).toBeVisible();
+  await expect(page.getByText('staff@alphabet.school')).toBeVisible();
 
   await page.getByRole('button', { name: 'Import Staff' }).click();
   await expect(page.getByRole('heading', { name: 'Import Staff CSV' })).toBeVisible();

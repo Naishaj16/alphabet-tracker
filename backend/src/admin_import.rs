@@ -14,6 +14,85 @@ use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 #[derive(Serialize, sqlx::FromRow)]
+pub struct StaffMemberDto {
+    pub id: Uuid,
+    pub employee_id: String,
+    pub email: String,
+    pub name: String,
+    pub role: StaffRole,
+    pub manager_id: Option<Uuid>,
+    pub expected_daily_minutes: i32,
+    pub is_active: bool,
+}
+
+#[derive(Deserialize)]
+pub struct UpdateStaffReq {
+    pub role: Option<StaffRole>,
+    pub is_active: Option<bool>,
+    pub expected_daily_minutes: Option<i32>,
+}
+
+pub async fn list_staff(
+    user: AuthUser,
+    State(state): State<AppState>,
+) -> Result<Json<Vec<StaffMemberDto>>, AppError> {
+    user.require_admin()?;
+    let rows = sqlx::query_as::<_, StaffMemberDto>(
+        r#"
+        SELECT id, employee_id, email, name, role, manager_id, expected_daily_minutes, is_active
+        FROM staff
+        ORDER BY name ASC
+        LIMIT 500
+        "#,
+    )
+    .fetch_all(&state.pool)
+    .await
+    .map_err(|e| AppError::Internal(e.to_string()))?;
+
+    Ok(Json(rows))
+}
+
+pub async fn update_staff(
+    user: AuthUser,
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(req): Json<UpdateStaffReq>,
+) -> Result<Json<StaffMemberDto>, AppError> {
+    user.require_admin()?;
+    if let Some(mins) = req.expected_daily_minutes {
+        if !(1..=1440).contains(&mins) {
+            return Err(AppError::BadRequest {
+                code: "INVALID_MINUTES",
+                message: "expected_daily_minutes must be between 1 and 1440".to_string(),
+                field: Some("expected_daily_minutes".to_string()),
+            });
+        }
+    }
+
+    let row = sqlx::query_as::<_, StaffMemberDto>(
+        r#"
+        UPDATE staff
+        SET role = COALESCE($1, role),
+            is_active = COALESCE($2, is_active),
+            expected_daily_minutes = COALESCE($3, expected_daily_minutes),
+            updated_at = NOW()
+        WHERE id = $4
+        RETURNING id, employee_id, email, name, role, manager_id, expected_daily_minutes, is_active
+        "#,
+    )
+    .bind(req.role)
+    .bind(req.is_active)
+    .bind(req.expected_daily_minutes)
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(|e| AppError::Internal(e.to_string()))?
+    .ok_or_else(|| AppError::NotFound("Staff member not found".to_string()))?;
+
+    Ok(Json(row))
+}
+
+#[derive(Serialize, sqlx::FromRow)]
 pub struct CategoryDto {
     pub id: Uuid,
     pub name: String,
