@@ -29,8 +29,9 @@ Per `.antigravityrules`, every sub-phase MUST pass all gates before commit or co
    - Bounded `sqlx::PgPool` with `statement_timeout`, `sqlx::migrate!()` on startup, request timeouts, payload size limits, security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`), and graceful shutdown.
    - `tracing` JSON structured logging with `request_id`.
    - Unified error type returning `{ error: { code, message, field? } }`.
-3. **Frontend Scaffold (`frontend/`):**
-   - Migrate from static vanilla JS to **React + TypeScript + Vite**, preserving the existing layout/styles and configuring ESLint, `tsc --noEmit`, and Playwright.
+3. **Docker Compose & Frontend Scaffold (`docker-compose.yml`, `frontend/`):**
+   - Enable the `backend` service in `docker-compose.yml` alongside `postgres` and `frontend` for local development.
+   - Migrate `frontend/` from static vanilla JS to **React + TypeScript + Vite**, preserving the existing layout/styles and configuring ESLint, `tsc --noEmit`, and Playwright.
 
 ### Phase 1.2 — Authentication & RBAC
 *Depends on: Phase 1.1*
