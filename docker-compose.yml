@@ -46,6 +46,8 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:8080/api/auth/google/callback}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+      ENV: ${ENV:-}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:5174}
     depends_on:
       postgres:
         condition: service_healthy

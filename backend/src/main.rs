@@ -124,6 +124,7 @@ async fn main() {
         .route("/api/health", get(health))
         .route("/api/auth/google", get(auth::google_login))
         .route("/api/auth/google/callback", get(auth::google_callback))
+        .route("/api/auth/dev-login", get(auth::dev_login))
         .route("/api/auth/logout", post(auth::logout))
         .route("/api/auth/me", get(auth::me))
         .route(

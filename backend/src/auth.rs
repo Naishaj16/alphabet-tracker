@@ -304,11 +304,62 @@ pub async fn google_callback(
     );
     let clear_tx = "oauth_tx=; HttpOnly; Secure; SameSite=Lax; Path=/api/auth/google/callback; Max-Age=0";
 
-    let mut res = Redirect::temporary("/calendar").into_response();
+    let frontend_url = std::env::var("FRONTEND_URL")
+        .unwrap_or_else(|_| "http://localhost:5174".to_string());
+    let mut res = Redirect::temporary(&format!("{}/calendar", frontend_url.trim_end_matches('/'))).into_response();
     if let Ok(val) = HeaderValue::from_str(&sid_cookie) {
         res.headers_mut().append(header::SET_COOKIE, val);
     }
     if let Ok(val) = HeaderValue::from_str(clear_tx) {
+        res.headers_mut().append(header::SET_COOKIE, val);
+    }
+    Ok(res)
+}
+
+#[derive(Deserialize)]
+pub struct DevLoginQuery {
+    pub email: Option<String>,
+}
+
+pub async fn dev_login(
+    State(state): State<AppState>,
+    Query(query): Query<DevLoginQuery>,
+) -> Result<Response, AppError> {
+    if std::env::var("ENV").as_deref() != Ok("development") {
+        return Err(AppError::NotFound("Not found".to_string()));
+    }
+
+    let email = query
+        .email
+        .or_else(|| std::env::var("SEED_ADMIN_EMAIL").ok())
+        .unwrap_or_else(|| "dev@alphabet.school".to_string());
+
+    let staff_id = sqlx::query_scalar::<_, Uuid>(
+        "SELECT id FROM staff WHERE LOWER(email) = LOWER($1) AND is_active = TRUE",
+    )
+    .bind(email.trim())
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(|e| AppError::Internal(e.to_string()))?
+    .ok_or_else(|| AppError::Forbidden("Staff account not found".to_string()))?;
+
+    let raw_sid = random_token(32);
+    let token_hash = hash_token(&raw_sid);
+    let expires_at = Utc::now() + ChronoDuration::days(7);
+
+    sqlx::query("INSERT INTO sessions (staff_id, token_hash, expires_at) VALUES ($1, $2, $3)")
+        .bind(staff_id)
+        .bind(&token_hash)
+        .bind(expires_at)
+        .execute(&state.pool)
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))?;
+
+    let sid_cookie = format!("sid={raw_sid}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800");
+    let frontend_url = std::env::var("FRONTEND_URL")
+        .unwrap_or_else(|_| "http://localhost:5174".to_string());
+    let mut res = Redirect::temporary(&format!("{}/calendar", frontend_url.trim_end_matches('/'))).into_response();
+    if let Ok(val) = HeaderValue::from_str(&sid_cookie) {
         res.headers_mut().append(header::SET_COOKIE, val);
     }
     Ok(res)
