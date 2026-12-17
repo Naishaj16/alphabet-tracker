@@ -77,6 +77,21 @@ function buildInitialState() {
         created_at: `${today}T01:15:00+05:30`,
         summary: 'Updated activity description'
       }
+    ],
+    support_tickets: [
+      {
+        id: 'tkt-1',
+        reporter_email: 'meera.iyer@alphabet.school',
+        route: '/admin/import',
+        description: 'CSV preview hung when uploading 200-row roster with empty manager_employee_id.',
+        status: 'open',
+        created_at: `${today}T09:18:00+05:30`,
+        actions_count: 6,
+        screenshots: ['s3://alphabet-tickets/tkt-1/step-1.png', 's3://alphabet-tickets/tkt-1/step-2.png'],
+        network: [
+          { method: 'POST', url: '/api/admin/staff/import/preview', status: 422, request_id: 'req_9f2a1c', duration_ms: 142 }
+        ]
+      }
     ]
   };
 }
@@ -123,7 +138,8 @@ function renderSidebar(activeRoute) {
     { href: 'calendar.html', label: 'My Calendar', key: 'calendar', group: 'Workspace' },
     { href: 'team.html', label: 'Team Logs', key: 'team', group: 'Manager' },
     { href: 'admin-dashboard.html', label: 'Org Dashboard', key: 'admin-dashboard', group: 'Admin' },
-    { href: 'admin-import.html', label: 'Bulk Staff Import', key: 'admin-import', group: 'Admin' }
+    { href: 'admin-import.html', label: 'Bulk Staff Import', key: 'admin-import', group: 'Admin' },
+    { href: 'admin-tickets.html', label: 'Support Tickets', key: 'admin-tickets', group: 'Admin' }
   ];
 
   const groups = ['Workspace', 'Manager', 'Admin'];

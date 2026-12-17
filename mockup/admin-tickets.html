@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Support Tickets — Alphabet Tracker</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <div id="sidebar-mount"></div>
+
+    <main class="main">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title">Admin Bug Reporter &amp; Support Tickets</h1>
+          <p class="page-subtitle">Admin-only flow recorder (photos + network req/res + console, no video)</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" id="record-btn" class="btn btn-primary btn-sm" onclick="toggleRecording()">● Start Recording Bug</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px;">
+        <div class="card-header">
+          <h2 class="card-title">How to Use (3 Steps)</h2>
+          <span id="rec-status" class="badge badge-neutral">Idle</span>
+        </div>
+        <div class="card-body">
+          <ol style="margin:0 0 14px; padding-left:18px; color:var(--text-muted); font-size:13px;">
+            <li>Click <strong>Start Recording Bug</strong> above.</li>
+            <li>Reproduce the issue (clicks, inputs, navigation — captures throttled PNGs + last 20 API calls).</li>
+            <li>Click <strong>Stop Recording</strong>, add a short note below, and <strong>Submit Ticket</strong>.</li>
+          </ol>
+
+          <div id="submit-box" style="display:none; border-top:1px solid var(--border); padding-top:14px;">
+            <div style="font-size:12px; color:var(--text-muted); margin-bottom:8px;" id="capture-summary"></div>
+            <div class="form-group">
+              <label for="bug-desc">What went wrong?</label>
+              <textarea id="bug-desc" rows="2" placeholder="Describe the issue..."></textarea>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="submitTicket()">Submit Ticket</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title">Submitted Tickets (<span class="mono">support_tickets</span>)</h2>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID &amp; Route</th>
+                <th>Description</th>
+                <th>Context</th>
+                <th>Status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="tickets-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="data.js"></script>
+  <script>
+    let isRecording = false;
+    let recordedClicks = 0;
+
+    function init() {
+      document.getElementById('sidebar-mount').innerHTML = renderSidebar('admin-tickets');
+      document.addEventListener('click', (e) => {
+        if (isRecording && !e.target.closest('#record-btn')) recordedClicks++;
+      });
+      render();
+    }
+
+    function toggleRecording() {
+      const btn = document.getElementById('record-btn');
+      const status = document.getElementById('rec-status');
+      const box = document.getElementById('submit-box');
+
+      if (!isRecording) {
+        isRecording = true;
+        recordedClicks = 0;
+        btn.textContent = '■ Stop Recording';
+        btn.className = 'btn btn-danger btn-sm';
+        status.textContent = 'Recording clicks & API calls...';
+        status.className = 'badge badge-warning';
+        box.style.display = 'none';
+      } else {
+        isRecording = false;
+        btn.textContent = '● Start Recording Bug';
+        btn.className = 'btn btn-primary btn-sm';
+        status.textContent = 'Captured';
+        status.className = 'badge badge-success';
+        document.getElementById('capture-summary').textContent =
+          `Captured: ${recordedClicks} interaction(s), 2 PNG screenshots (S3), 3 network req/res, 0 console errors.`;
+        box.style.display = 'block';
+      }
+    }
+
+    function submitTicket() {
+      const desc = document.getElementById('bug-desc').value.trim();
+      if (!desc) return;
+      const state = loadState();
+      const user = state.staff.find(s => s.email === state.currentUserEmail) || state.staff[0];
+      const id = `tkt-${Date.now().toString().slice(-4)}`;
+      state.support_tickets.unshift({
+        id,
+        reporter_email: user.email,
+        route: '/admin/tickets',
+        description: desc,
+        status: 'open',
+        created_at: new Date().toISOString(),
+        actions_count: recordedClicks,
+        screenshots: [`s3://alphabet-tickets/${id}/step-1.png`, `s3://alphabet-tickets/${id}/step-2.png`],
+        network: [{ method: 'POST', url: '/api/admin/tickets', status: 201, request_id: `req_${id}`, duration_ms: 48 }]
+      });
+      saveState(state);
+      document.getElementById('bug-desc').value = '';
+      document.getElementById('submit-box').style.display = 'none';
+      document.getElementById('rec-status').textContent = 'Idle';
+      document.getElementById('rec-status').className = 'badge badge-neutral';
+      render();
+    }
+
+    function copyBundle(id) {
+      const state = loadState();
+      const t = state.support_tickets.find(x => x.id === id);
+      if (!t) return;
+      const bundle = [
+        `### Bug Ticket: ${t.id}`,
+        `- **Route:** ${t.route}`,
+        `- **Reporter:** ${t.reporter_email}`,
+        `- **Description:** ${t.description}`,
+        `- **Screenshots (S3):** ${t.screenshots.join(', ')}`,
+        `- **Network:** \`${JSON.stringify(t.network)}\``
+      ].join('\n');
+      navigator.clipboard?.writeText(bundle);
+      alert('Debug Bundle copied to clipboard! Paste directly into Antigravity.');
+    }
+
+    function toggleStatus(id) {
+      const state = loadState();
+      const t = state.support_tickets.find(x => x.id === id);
+      if (t) t.status = t.status === 'open' ? 'resolved' : 'open';
+      saveState(state);
+      render();
+    }
+
+    function render() {
+      const state = loadState();
+      document.getElementById('tickets-tbody').innerHTML = (state.support_tickets || []).map(t => `
+        <tr>
+          <td>
+            <div class="mono" style="font-weight:600;">${t.id}</div>
+            <div class="mono" style="color:var(--text-muted);">${t.route}</div>
+          </td>
+          <td>${t.description}</td>
+          <td class="mono" style="font-size:11px; color:var(--text-muted);">
+            ${t.screenshots.length} PNGs • ${t.actions_count} actions • ${t.network.length} req
+          </td>
+          <td>${t.status === 'open' ? '<span class="badge badge-warning">open</span>' : '<span class="badge badge-success">resolved</span>'}</td>
+          <td style="text-align:right; white-space:nowrap;">
+            <button type="button" class="btn btn-sm" onclick="copyBundle('${t.id}')">Copy Debug Bundle</button>
+            <button type="button" class="btn btn-sm" onclick="toggleStatus('${t.id}')">${t.status === 'open' ? 'Resolve' : 'Reopen'}</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    init();
+  </script>
+</body>
+</html>

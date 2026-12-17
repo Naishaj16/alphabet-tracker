@@ -207,9 +207,14 @@
           <label for="category-id">Category</label>
           <select id="category-id" required></select>
         </div>
-        <div class="form-group" style="margin-bottom:0;">
+        <div class="form-group">
           <label for="activity">Activity Description</label>
           <textarea id="activity" rows="3" placeholder="e.g., Grade 8 Mathematics — Algebra" required></textarea>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="block-files">Attachments (S3 Multi-File Upload)</label>
+          <input type="file" id="block-files" multiple onchange="handleFileSelect(this.files)">
+          <div id="attachment-list" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;"></div>
         </div>
       </div>
       <div class="dialog-footer">
@@ -372,11 +377,12 @@
         const height = Math.max(28, visualEnd - top);
         const badge = b.edited_after_cutoff ? `<span class="cutoff-pill">edited_after_cutoff</span>` : '';
         const midBadge = spansMidnight ? `<span class="cutoff-pill">+1d IST</span>` : '';
+        const attCount = (b.attachments && b.attachments.length) ? `<span class="cutoff-pill" style="background:#e0e7ff; color:#3730a3;">📎 ${b.attachments.length}</span>` : '';
         return `
           <div class="time-block" style="top:${top}px; height:${height}px; background:${cat.color};" onclick="openBlockModal('${b.id}')">
             <div class="tb-top">
               <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${b.activity}</span>
-              <span style="display:flex; gap:4px;">${midBadge}${badge}</span>
+              <span style="display:flex; gap:4px;">${attCount}${midBadge}${badge}</span>
             </div>
             <div class="tb-meta">
               <span class="tabular">${b.start_time} – ${b.end_time}${spansMidnight ? ' (+1d)' : ''}</span>
@@ -386,6 +392,31 @@
           </div>
         `;
       }).join('');
+    }
+
+    let pendingAttachments = [];
+
+    function renderAttachmentList() {
+      const el = document.getElementById('attachment-list');
+      el.innerHTML = pendingAttachments.map((a, idx) => `
+        <span class="badge badge-neutral" style="gap:6px;">
+          <span>📎 ${a.filename}</span>
+          <button type="button" style="border:none; background:none; cursor:pointer; padding:0; font-weight:700;" onclick="pendingAttachments.splice(${idx}, 1); renderAttachmentList();">×</button>
+        </span>
+      `).join('');
+    }
+
+    function handleFileSelect(files) {
+      for (const f of files) {
+        pendingAttachments.push({
+          id: `att-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          filename: f.name,
+          size_bytes: f.size,
+          s3_key: `s3://alphabet-attachments/${selectedDate}/${f.name}`
+        });
+      }
+      document.getElementById('block-files').value = '';
+      renderAttachmentList();
     }
 
     function openBlockModal(blockId = null, defaultStart = '09:00', defaultEnd = '10:00') {
@@ -407,6 +438,8 @@
         document.getElementById('end-time').value = b.end_time;
         document.getElementById('category-id').value = b.category_id;
         document.getElementById('activity').value = b.activity;
+        pendingAttachments = [...(b.attachments || [])];
+        renderAttachmentList();
         document.getElementById('delete-btn').style.display = 'inline-flex';
       } else {
         document.getElementById('dialog-title').textContent = 'Add Time Block';
@@ -414,6 +447,8 @@
         document.getElementById('start-time').value = defaultStart;
         document.getElementById('end-time').value = defaultEnd;
         document.getElementById('activity').value = '';
+        pendingAttachments = [];
+        renderAttachmentList();
         document.getElementById('delete-btn').style.display = 'none';
       }
       document.getElementById('block-dialog').showModal();
@@ -464,6 +499,7 @@
           end_time: end,
           category_id,
           activity,
+          attachments: [...pendingAttachments],
           edited_after_cutoff: state.time_blocks[idx].edited_after_cutoff || isLate,
           updated_at: nowIso
         };

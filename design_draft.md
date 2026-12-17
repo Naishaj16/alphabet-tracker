@@ -73,6 +73,7 @@ flowchart LR
 - **`time_blocks`**: `id (UUID PK)`, `staff_id (UUID FK)`, `work_date (DATE)` (derived server-side from `start_at` in `Asia/Kolkata`), `start_at (TIMESTAMPTZ)`, `end_at (TIMESTAMPTZ)`, `activity (TEXT)`, `category_id (UUID FK)`, `edited_after_cutoff (BOOL DEFAULT FALSE)`, `snapshot_manager_id (UUID NULL)` (captured on `INSERT` from `staff.manager_id`, preserved on `UPDATE`), `created_at`, `updated_at`.
   - Constraints: `CHECK (end_at > start_at)`, `CHECK (end_at - start_at <= INTERVAL '24 hours')`, and `EXCLUDE USING gist (staff_id WITH =, tstzrange(start_at, end_at, '[)') WITH &&)` to reject overlapping blocks. Blocks spanning IST midnight are attributed to `start_at`'s `work_date`.
   - Indexes: `(staff_id, work_date)`, `(snapshot_manager_id, work_date)`.
+- **`time_block_attachments`**: `id (UUID PK)`, `time_block_id (UUID FK -> time_blocks.id ON DELETE CASCADE)`, `s3_key (TEXT)`, `filename (TEXT)`, `content_type (TEXT)`, `size_bytes (BIGINT)`, `created_at (TIMESTAMPTZ)`. Index: `(time_block_id)`.
 - **`time_block_audit_logs`** (Append-Only): `id (UUID PK)`, `time_block_id (UUID)`, `actor_id (UUID)`, `action (create|update|delete)`, `old_payload (JSONB)`, `new_payload (JSONB)`, `cutoff_decision (TEXT)`, `created_at (TIMESTAMPTZ)`. Indexes: `(time_block_id)`, `(created_at)`.
 
 ### 3. Key Mechanisms & APIs
@@ -86,6 +87,7 @@ flowchart LR
    - `GET /api/time-blocks?from=YYYY-MM-DD&to=YYYY-MM-DD` → `200 [{ id, work_date, start_at, end_at, activity, category_id, edited_after_cutoff, created_at, updated_at }]`.
    - `POST /api/time-blocks` (`{ start_at, end_at, activity, category_id }`) → `201 { block }` (or `409` on overlap, `400` on invalid range).
    - `PATCH /api/time-blocks/:id` / `DELETE /api/time-blocks/:id` → `200`/`204`. Server derives `work_date` from `start_at` in `Asia/Kolkata` and computes `today_ist = Utc::now().with_timezone(&Asia::Kolkata).date_naive()`. If `work_date < today_ist`, sets `edited_after_cutoff = true` and appends to `time_block_audit_logs`.
+   - `POST /api/time-blocks/:id/attachments` → `201` (multi-file upload to AWS S3 with size/type validation; stores S3 keys in `time_block_attachments`).
 3. **Two-Pass Bulk Staff Import (`/api/admin/staff/import/*`):**
    - Expected CSV headers: `employee_id,email,name,role,manager_employee_id,expected_daily_minutes`.
    - `POST /api/admin/staff/import/preview` (multipart CSV) → `200 { valid_count, errors: [{ row, field, message }], payload_hash }`.
@@ -102,7 +104,7 @@ flowchart LR
      2. Reproduce the issue (clicks, inputs, navigation)
      3. Click **Stop**, add a short note, and **Submit**
    - **Capture Scope (Photos + Context, No Video):** Viewport PNGs on Start, click/API error (throttled, max 8 PNGs), and Stop; action timeline; last 20 `fetch` requests/responses (with `request_id` and scrubbed `Cookie`/`Authorization`/`sid`); and console errors.
-   - **Storage & Admin View:** Stored in `support_tickets` (`id`, `reporter_id`, `route`, `description`, `actions_json`, `network_json`, `console_json`, `screenshots`, `status`, `created_at`) with a 5 MB payload cap and rate limiting. `/admin/tickets` provides a one-click **Copy Debug Bundle** (structured Markdown/JSON) for instant debugging.
+   - **Storage & Admin View:** Stored in `support_tickets` (`id`, `reporter_id`, `route`, `description`, `actions_json`, `network_json`, `console_json`, `screenshots` as S3 keys, `status`, `created_at`) with a 5 MB payload cap and rate limiting. `/admin/tickets` provides a one-click **Copy Debug Bundle** (structured Markdown/JSON) for instant debugging.
 6. **Phase 2 AI Readiness:**
    - Phase 2 aggregates `time_blocks` + `categories` via SQL; only compact summary JSON is sent to LLMs.
 

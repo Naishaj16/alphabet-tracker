@@ -23,7 +23,7 @@ Per `.antigravityrules`, every sub-phase MUST pass all gates before commit or co
 
 1. **PostgreSQL Schema & Migrations (`backend/migrations/0001_init.sql`):**
    - Enable `btree_gist`.
-   - Create `staff`, `sessions`, `categories`, `time_blocks` (with `EXCLUDE USING gist` overlap constraint and `CHECK` constraints), `time_block_audit_logs` (append-only), and `support_tickets`.
+   - Create `staff`, `sessions`, `categories`, `time_blocks` (with `EXCLUDE USING gist` overlap constraint and `CHECK` constraints), `time_block_attachments` (S3 keys, filename, content_type, size_bytes), `time_block_audit_logs` (append-only), and `support_tickets` (S3 screenshot keys).
    - Add indexes: `staff(manager_id)`, `sessions(expires_at)`, `time_blocks(staff_id, work_date)`, `time_blocks(snapshot_manager_id, work_date)`, `time_block_audit_logs(time_block_id)`, `time_block_audit_logs(created_at)`.
 2. **Rust Backend Core (`backend/src/main.rs`):**
    - Bounded `sqlx::PgPool` with `statement_timeout`, `sqlx::migrate!()` on startup, request timeouts, payload size limits, security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`), and graceful shutdown.
@@ -65,10 +65,11 @@ Per `.antigravityrules`, every sub-phase MUST pass all gates before commit or co
    - `GET /api/time-blocks?from=YYYY-MM-DD&to=YYYY-MM-DD` (max 90-day range).
    - `POST /api/time-blocks` (derives `work_date` in `Asia/Kolkata`, captures `snapshot_manager_id`, returns `409` on overlap).
    - `PATCH /api/time-blocks/:id` & `DELETE /api/time-blocks/:id` (computes `work_date < today_ist` server-side; sets `edited_after_cutoff = true` and appends to `time_block_audit_logs`).
+   - `POST /api/time-blocks/:id/attachments` (multiple file uploads to AWS S3 with size/type validation; stores S3 keys in `time_block_attachments`).
 2. **Unit/Integration Tests (`sqlx::test`):**
    - IST midnight boundary (`23:59:59 IST` vs `00:00:01 IST`), overlap `409`, and audit log immutability.
 3. **Frontend (`/calendar`):**
-   - Replace hardcoded `timeBlocks` with `/api/time-blocks` CRUD, category selector, and `edited_after_cutoff` badge.
+   - Replace hardcoded `timeBlocks` with `/api/time-blocks` CRUD, category selector, multiple S3 file attachments, and `edited_after_cutoff` badge.
    - **E2E:** Create/edit/delete block, overlap error handling, post-cutoff badge display.
 
 ### Phase 1.5 — Manager & Admin Dashboards + Exports
