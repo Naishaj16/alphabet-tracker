@@ -1,47 +1,105 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   api,
   type AiInsightsResponse,
-  type Category,
-  type ImportPreviewResponse,
   type ProductivityResponse,
-  type StaffEvaluationsResponse,
+  type Project,
+  type SavedView,
   type StaffMember,
-  type StaffRole,
   type StaffUser,
   type SupportTicket,
+  type Task,
   type TeamLog,
   type TimeBlock,
+  type TimesheetCell,
 } from './api';
+import { EmptyState } from './components/EmptyState';
+import { Toolbar } from './components/Toolbar';
+import { WidgetErrorBoundary } from './components/WidgetErrorBoundary';
 
-type Route = 'calendar' | 'team' | 'staff' | 'import' | 'dashboard' | 'tickets';
+type Route = 'calendar' | 'reports' | 'projects' | 'tasks' | 'team' | 'staff' | 'tickets';
+type CalendarView = 'week' | 'split' | 'list' | 'timesheet';
+type TasksView = 'list' | 'board';
+
+function getWeekDays(anchorDate: string): string[] {
+  const d = new Date(anchorDate + 'T00:00:00');
+  const day = d.getDay();
+  const diffToMon = (day === 0 ? -6 : 1 - day);
+  const mon = new Date(d);
+  mon.setDate(d.getDate() + diffToMon);
+  return Array.from({ length: 7 }, (_, i) => {
+    const cur = new Date(mon);
+    cur.setDate(mon.getDate() + i);
+    return cur.toISOString().slice(0, 10);
+  });
+}
+
+function shiftDate(dateStr: string, days: number): string {
+  const d = new Date(dateStr + 'T00:00:00');
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
 
 export default function App() {
   const [user, setUser] = useState<StaffUser | null>(null);
   const [loading, setLoading] = useState(true);
-  const [route, setRoute] = useState<Route>('calendar');
-  const [error, setError] = useState<string | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  // URL-synced state
+  const params = new URLSearchParams(window.location.search);
+  const [route, setRoute] = useState<Route>((params.get('route') as Route) || 'calendar');
+  const [calView, setCalView] = useState<CalendarView>(
+    (params.get('cv') as CalendarView) || (localStorage.getItem('calView') as CalendarView) || 'week'
+  );
+  const [tasksView, setTasksView] = useState<TasksView>((params.get('tv') as TasksView) || 'list');
+  const [groupBy, setGroupBy] = useState(params.get('gb') || 'date');
+  const [sortBy, setSortBy] = useState(params.get('s') || 'start_at');
 
   const today = new Date().toISOString().slice(0, 10);
-  const [date, setDate] = useState(today);
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [date, setDate] = useState(params.get('d') || today);
+  const [error, setError] = useState<string | null>(null);
+
+  // Data state
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
   const [blocks, setBlocks] = useState<TimeBlock[]>([]);
+  const [timesheet, setTimesheet] = useState<TimesheetCell[]>([]);
+  const [savedViews, setSavedViews] = useState<SavedView[]>([]);
   const [teamLogs, setTeamLogs] = useState<TeamLog[]>([]);
   const [productivity, setProductivity] = useState<ProductivityResponse | null>(null);
   const [aiInsights, setAiInsights] = useState<AiInsightsResponse | null>(null);
-  const [evaluations, setEvaluations] = useState<StaffEvaluationsResponse | null>(null);
   const [staffList, setStaffList] = useState<StaffMember[]>([]);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
 
+  // Global Quick-Log Bar state (manual only)
   const [activity, setActivity] = useState('');
+  const [projectId, setProjectId] = useState('');
+  const [taskId, setTaskId] = useState('');
+  const [tagsInput, setTagsInput] = useState('');
   const [startHour, setStartHour] = useState('09:00');
   const [endHour, setEndHour] = useState('10:00');
-  const [categoryId, setCategoryId] = useState('');
 
-  const [csvFile, setCsvFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<ImportPreviewResponse | null>(null);
+  // New Project / Task forms
+  const [newProjName, setNewProjName] = useState('');
+  const [newProjColor, setNewProjColor] = useState('#b8338a');
+  const [newTaskTitle, setNewTaskTitle] = useState('');
 
-  const [ticketDesc, setTicketDesc] = useState('');
+  const weekDays = useMemo(() => getWeekDays(date), [date]);
+  const weekFrom = weekDays[0];
+  const weekTo = weekDays[6];
+
+  // Sync state to URL
+  useEffect(() => {
+    const next = new URLSearchParams();
+    next.set('route', route);
+    next.set('cv', calView);
+    next.set('tv', tasksView);
+    next.set('gb', groupBy);
+    next.set('s', sortBy);
+    next.set('d', date);
+    window.history.replaceState(null, '', `?${next.toString()}`);
+    localStorage.setItem('calView', calView);
+  }, [route, calView, tasksView, groupBy, sortBy, date]);
 
   useEffect(() => {
     api
@@ -53,503 +111,574 @@ export default function App() {
 
   useEffect(() => {
     if (!user) return;
-    api.listCategories().then((cats) => {
-      setCategories(cats);
-      if (cats.length > 0 && !categoryId) setCategoryId(cats[0].id);
+    api.listProjects().then((ps) => {
+      setProjects(ps);
+      if (ps.length > 0 && !projectId) setProjectId(ps[0].id);
     }).catch(() => {});
-  }, [user, categoryId]);
+    api.listTasks().then(setTasks).catch(() => {});
+    api.listSavedViews(route).then(setSavedViews).catch(() => {});
+  }, [user, route, projectId]);
 
   useEffect(() => {
     if (!user) return;
     setError(null);
     if (route === 'calendar') {
-      api.listTimeBlocks(date, date).then(setBlocks).catch((e: Error) => setError(e.message));
+      api.listTimeBlocks(weekFrom, weekTo).then(setBlocks).catch((e: Error) => setError(e.message));
+      if (calView === 'timesheet') {
+        api.getTimesheet(weekFrom, weekTo).then(setTimesheet).catch((e: Error) => setError(e.message));
+      }
     } else if (route === 'team') {
       api.teamLogs(date, date).then(setTeamLogs).catch((e: Error) => setError(e.message));
-    } else if (route === 'dashboard') {
-      api.productivity(date, date).then(setProductivity).catch((e: Error) => setError(e.message));
-      api.aiInsights(date, date).then(setAiInsights).catch(() => {});
-      api.staffEvaluations(date, date).then(setEvaluations).catch(() => {});
+    } else if (route === 'reports') {
+      api.productivity(weekFrom, weekTo).then(setProductivity).catch((e: Error) => setError(e.message));
+      api.aiInsights(weekFrom, weekTo).then(setAiInsights).catch(() => {});
     } else if (route === 'staff') {
       api.listStaff().then(setStaffList).catch((e: Error) => setError(e.message));
     } else if (route === 'tickets') {
       api.listTickets().then(setTickets).catch((e: Error) => setError(e.message));
     }
-  }, [user, route, date]);
+  }, [user, route, calView, date, weekFrom, weekTo]);
 
-  if (loading) {
-    return <div className="login-screen active"><p className="muted">Loading...</p></div>;
+  async function handleQuickLog(e: React.FormEvent) {
+    e.preventDefault();
+    if (!projectId || !activity.trim()) return;
+    setError(null);
+    try {
+      const start_at = new Date(`${date}T${startHour}:00`).toISOString();
+      const end_at = new Date(`${date}T${endHour}:00`).toISOString();
+      const tags = tagsInput
+        .split(',')
+        .map((t) => t.trim())
+        .filter(Boolean);
+      await api.createTimeBlock({
+        start_at,
+        end_at,
+        activity: activity.trim(),
+        project_id: projectId,
+        task_id: taskId || undefined,
+        tags,
+      } as Parameters<typeof api.createTimeBlock>[0]);
+      setActivity('');
+      setTagsInput('');
+      const updated = await api.listTimeBlocks(weekFrom, weekTo);
+      setBlocks(updated);
+    } catch (err) {
+      setError((err as Error).message);
+    }
   }
 
+  async function handleSaveView() {
+    const name = window.prompt('Name this view:');
+    if (!name) return;
+    await api.createSavedView({
+      scope: route,
+      name,
+      query_state: { calView, tasksView, groupBy, sortBy, date },
+    });
+    const views = await api.listSavedViews(route);
+    setSavedViews(views);
+  }
+
+  async function handleCreateProject(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newProjName.trim()) return;
+    await api.createProject({ name: newProjName.trim(), color: newProjColor });
+    setNewProjName('');
+    setProjects(await api.listProjects());
+  }
+
+  async function handleCreateTask(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newTaskTitle.trim() || !projectId) return;
+    await api.createTask({ project_id: projectId, title: newTaskTitle.trim() });
+    setNewTaskTitle('');
+    setTasks(await api.listTasks());
+  }
+
+  if (loading) return <div className="page-content">Loading...</div>;
   if (!user) {
     return (
-      <section id="view-login" className="login-screen active">
-        <div className="login-card card">
-          <div className="logo large">A</div>
-          <h2>Sign in to Alphabet Tracker</h2>
-          <p className="muted">
-            Use your <strong>@alphabet.school</strong> Google Workspace account to continue.
-          </p>
-          <a className="btn google-btn" href="/api/auth/google">
-            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style={{ marginRight: 8, verticalAlign: 'middle' }}>
-              <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
-              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z" />
-              <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z" />
-              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z" />
-            </svg>
-            Sign in with Google
-          </a>
-          {import.meta.env.DEV && (
-            <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <p className="muted" style={{ fontSize: 12, margin: 0 }}>Development Direct Login</p>
-              <a className="btn secondary" href="/api/auth/dev-login?email=admin@alphabet.school">
-                Login as Admin
-              </a>
-              <a className="btn secondary" href="/api/auth/dev-login?email=manager@alphabet.school">
-                Login as Manager
-              </a>
-              <a className="btn secondary" href="/api/auth/dev-login?email=staff@alphabet.school">
-                Login as Staff
-              </a>
-            </div>
-          )}
-          <p className="hint">Protected by Alphabet School SSO</p>
-        </div>
-      </section>
+      <div className="empty-state" style={{ maxWidth: 420, margin: '80px auto' }}>
+        <h3>Alphabet Tracker</h3>
+        <p>Sign in to log your time and manage projects.</p>
+        <a className="btn-primary" href="/api/auth/google" style={{ textDecoration: 'none', display: 'inline-block' }}>
+          Sign in with Google
+        </a>
+      </div>
     );
   }
 
-  async function handleCreateBlock(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    try {
-      const created = await api.createTimeBlock({
-        start_at: `${date}T${startHour}:00+05:30`,
-        end_at: `${date}T${endHour}:00+05:30`,
-        activity,
-        category_id: categoryId,
-      });
-      setBlocks((prev) => [...prev, created]);
-      setActivity('');
-    } catch (err) {
-      setError((err as Error).message);
-    }
-  }
-
-  async function handlePreviewCsv() {
-    if (!csvFile) return;
-    setError(null);
-    try {
-      setPreview(await api.importPreview(csvFile));
-    } catch (err) {
-      setError((err as Error).message);
-    }
-  }
-
-  async function handleCommitCsv() {
-    if (!csvFile || !preview) return;
-    setError(null);
-    try {
-      await api.importCommit(csvFile, preview.payload_hash);
-      setPreview(null);
-      setCsvFile(null);
-    } catch (err) {
-      setError((err as Error).message);
-    }
-  }
-
-  async function handleCreateTicket(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    try {
-      const created = await api.createTicket({ route, description: ticketDesc });
-      setTickets((prev) => [created, ...prev]);
-      setTicketDesc('');
-    } catch (err) {
-      setError((err as Error).message);
-    }
-  }
+  const projectMap = new Map(projects.map((p) => [p.id, p]));
 
   return (
-    <div id="app-shell" className="app-shell">
-      <aside className="sidebar no-print">
-        <div className="sidebar-brand">
-          <span className="logo">A</span>
-          <div>
-            <h1>Alphabet Tracker</h1>
-            <p className="subtitle">IST (Asia/Kolkata)</p>
-          </div>
-        </div>
-        <nav className="sidebar-nav">
-          <button className={`nav-btn ${route === 'calendar' ? 'active' : ''}`} onClick={() => setRoute('calendar')}>
-            Time Calendar
+    <div className="app-shell">
+      {/* Collapsible Left Sidebar */}
+      <aside className={`sidebar ${sidebarCollapsed ? 'collapsed' : ''}`}>
+        <div className="sidebar-header">
+          <span className="brand-title">Alphabet</span>
+          <button
+            className="icon-btn"
+            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+            title="Toggle sidebar"
+          >
+            ☰
           </button>
-          {(user.role === 'manager' || user.role === 'admin') && (
-            <button className={`nav-btn ${route === 'team' ? 'active' : ''}`} onClick={() => setRoute('team')}>
-              Team Logs
+        </div>
+
+        <div className="nav-group">
+          <div className="nav-group-label">Track</div>
+          <button className={`nav-item ${route === 'calendar' ? 'active' : ''}`} onClick={() => setRoute('calendar')}>
+            <span>◷</span><span className="nav-label">Calendar</span>
+          </button>
+        </div>
+
+        <div className="nav-group">
+          <div className="nav-group-label">Analyze</div>
+          <button className={`nav-item ${route === 'reports' ? 'active' : ''}`} onClick={() => setRoute('reports')}>
+            <span>◔</span><span className="nav-label">Reports</span>
+          </button>
+          <button className={`nav-item ${route === 'team' ? 'active' : ''}`} onClick={() => setRoute('team')}>
+            <span>☷</span><span className="nav-label">Team Logs</span>
+          </button>
+        </div>
+
+        <div className="nav-group">
+          <div className="nav-group-label">Manage</div>
+          <button className={`nav-item ${route === 'projects' ? 'active' : ''}`} onClick={() => setRoute('projects')}>
+            <span>▣</span><span className="nav-label">Projects</span>
+          </button>
+          <button className={`nav-item ${route === 'tasks' ? 'active' : ''}`} onClick={() => setRoute('tasks')}>
+            <span>☑</span><span className="nav-label">Tasks</span>
+          </button>
+          {(user.role === 'admin' || user.role === 'manager') && (
+            <button className={`nav-item ${route === 'staff' ? 'active' : ''}`} onClick={() => setRoute('staff')}>
+              <span>♟</span><span className="nav-label">Staff</span>
             </button>
           )}
-          {user.role === 'admin' && (
-            <>
-              <button className={`nav-btn ${route === 'dashboard' ? 'active' : ''}`} onClick={() => setRoute('dashboard')}>
-                Dashboard
-              </button>
-              <button className={`nav-btn ${route === 'staff' ? 'active' : ''}`} onClick={() => setRoute('staff')}>
-                Manage Staff
-              </button>
-              <button className={`nav-btn ${route === 'import' ? 'active' : ''}`} onClick={() => setRoute('import')}>
-                Import Staff
-              </button>
-            </>
-          )}
-          <button className={`nav-btn ${route === 'tickets' ? 'active' : ''}`} onClick={() => setRoute('tickets')}>
-            Bug Tickets
+          <button className={`nav-item ${route === 'tickets' ? 'active' : ''}`} onClick={() => setRoute('tickets')}>
+            <span>⚑</span><span className="nav-label">Tickets</span>
           </button>
-        </nav>
+        </div>
+
         <div className="sidebar-footer">
-          <div className="user-info">
+          <div className="user-meta" style={{ fontSize: 12 }}>
             <strong>{user.name}</strong>
-            <span className="muted">Role: {user.role}</span>
+            <div style={{ color: 'var(--text-muted)' }}>{user.role}</div>
           </div>
-          <button className="btn secondary full-width" onClick={() => api.logout().then(() => setUser(null))}>
-            Sign Out
+          <button className="btn-secondary" style={{ padding: '4px 8px', fontSize: 11 }} onClick={() => api.logout().then(() => setUser(null))}>
+            Out
           </button>
         </div>
       </aside>
 
-      <main className="main-content">
-        {error && <div className="card" style={{ borderColor: '#ef4444', marginBottom: 16 }}>{error}</div>}
+      {/* Main Content */}
+      <div className="main-area">
+        {/* Global Quick-Log Bar (Manual Only) */}
+        <form className="quick-log-bar" onSubmit={handleQuickLog}>
+          <input
+            className="quick-log-input"
+            placeholder="What did you work on?"
+            value={activity}
+            onChange={(e) => setActivity(e.target.value)}
+          />
+          <select className="quick-log-select" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+            {projects.filter((p) => !p.archived_at).map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+          <select className="quick-log-select" value={taskId} onChange={(e) => setTaskId(e.target.value)}>
+            <option value="">No task</option>
+            {tasks.filter((t) => t.project_id === projectId).map((t) => (
+              <option key={t.id} value={t.id}>{t.title}</option>
+            ))}
+          </select>
+          <input
+            className="quick-log-select"
+            style={{ width: 120 }}
+            placeholder="#tags (comma)"
+            value={tagsInput}
+            onChange={(e) => setTagsInput(e.target.value)}
+          />
+          <input className="quick-log-time" type="time" value={startHour} onChange={(e) => setStartHour(e.target.value)} />
+          <span>–</span>
+          <input className="quick-log-time" type="time" value={endHour} onChange={(e) => setEndHour(e.target.value)} />
+          <button className="btn-primary" type="submit">+ Log</button>
+        </form>
 
-        {route === 'calendar' && (
-          <section className="view active">
-            <div className="toolbar">
-              <div>
-                <h2>Staff Portal — Time Calendar</h2>
-                <p className="muted">Log daily tasks in IST (Asia/Kolkata). Post-midnight edits are flagged.</p>
-              </div>
-              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-            </div>
+        <main className="page-content">
+          {error && <div className="widget-error" style={{ marginBottom: 14 }}>{error}</div>}
 
-            <div className="kpi-grid" style={{ marginBottom: 16 }}>
-              <div className="kpi-card">
-                <span className="kpi-label">Logged Today</span>
-                <strong className="kpi-value">
-                  {(
-                    blocks.reduce(
-                      (acc, b) => acc + (new Date(b.end_at).getTime() - new Date(b.start_at).getTime()) / 3600000,
-                      0
-                    )
-                  ).toFixed(1)}h
-                </strong>
+          {/* CALENDAR ROUTE */}
+          {route === 'calendar' && (
+            <>
+              <div className="page-header">
+                <h1 className="page-title">Calendar · {calView.charAt(0).toUpperCase() + calView.slice(1)}</h1>
               </div>
-              <div className="kpi-card">
-                <span className="kpi-label">Daily Target</span>
-                <strong className="kpi-value">{(user.expected_daily_minutes / 60).toFixed(1)}h</strong>
-              </div>
-              <div className="kpi-card">
-                <span className="kpi-label">Blocks Logged</span>
-                <strong className="kpi-value">{blocks.length}</strong>
-              </div>
-            </div>
-
-            <form className="card" onSubmit={handleCreateBlock} style={{ marginBottom: 16, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              <input type="time" value={startHour} onChange={(e) => setStartHour(e.target.value)} required />
-              <span>to</span>
-              <input type="time" value={endHour} onChange={(e) => setEndHour(e.target.value)} required />
-              <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} required>
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
-              <input
-                type="text"
-                placeholder="What did you work on?"
-                value={activity}
-                onChange={(e) => setActivity(e.target.value)}
-                style={{ flex: 1, minWidth: 200 }}
-                required
+              <Toolbar
+                savedViews={savedViews}
+                onSaveView={handleSaveView}
+                onSelectView={(v) => {
+                  const qs = v.query_state as Record<string, string>;
+                  if (qs.calView) setCalView(qs.calView as CalendarView);
+                  if (qs.groupBy) setGroupBy(qs.groupBy);
+                  if (qs.date) setDate(qs.date);
+                }}
+                groupBy={groupBy}
+                groupByOptions={[
+                  { value: 'date', label: 'Date' },
+                  { value: 'project', label: 'Project' },
+                ]}
+                onGroupByChange={setGroupBy}
+                dateLabel={`${weekFrom} – ${weekTo}`}
+                onPrevDate={() => setDate(shiftDate(date, -7))}
+                onNextDate={() => setDate(shiftDate(date, 7))}
+                views={[
+                  { value: 'week', label: 'Week' },
+                  { value: 'split', label: 'Split' },
+                  { value: 'list', label: 'List' },
+                  { value: 'timesheet', label: 'Timesheet' },
+                ]}
+                activeView={calView}
+                onViewChange={(v) => setCalView(v as CalendarView)}
               />
-              <button className="btn primary" type="submit">Log Task</button>
-            </form>
 
-            <div className="card">
-              <h3>Tasks for {date}</h3>
-              {blocks.length === 0 ? (
-                <p className="muted">No tasks logged for this date yet.</p>
-              ) : (
-                blocks.map((b) => {
-                  const catName = categories.find((c) => c.id === b.category_id)?.name ?? 'Task';
-                  const startLabel = new Date(b.start_at).toLocaleTimeString('en-IN', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    timeZone: 'Asia/Kolkata',
-                  });
-                  const endLabel = new Date(b.end_at).toLocaleTimeString('en-IN', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    timeZone: 'Asia/Kolkata',
-                  });
-                  return (
-                    <div
-                      key={b.id}
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        padding: '10px 0',
-                        borderBottom: '1px solid #f3f4f6',
+              {calView === 'week' && (
+                <div className="week-grid">
+                  {weekDays.map((day) => {
+                    const dayBlocks = blocks.filter((b) => b.work_date === day);
+                    return (
+                      <div key={day} className="week-col">
+                        <div className="week-col-header">{day}</div>
+                        {dayBlocks.map((b) => {
+                          const proj = projectMap.get(b.project_id);
+                          return (
+                            <div key={b.id} className="time-chip" style={{ borderLeftColor: proj?.color || '#b8338a' }}>
+                              <strong>{b.activity}</strong>
+                              <div style={{ color: 'var(--text-muted)' }}>
+                                {proj?.name || 'Project'} · {b.start_at.slice(11, 16)}–{b.end_at.slice(11, 16)}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {calView === 'list' && (
+                blocks.length === 0 ? (
+                  <EmptyState
+                    title="No time logged this week"
+                    description="Use the Quick-Log bar above to add your first time block."
+                  />
+                ) : (
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Time</th>
+                        <th>Activity</th>
+                        <th>Project</th>
+                        <th>Tags</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {blocks.map((b) => (
+                        <tr key={b.id}>
+                          <td>{b.work_date}</td>
+                          <td>{b.start_at.slice(11, 16)} – {b.end_at.slice(11, 16)}</td>
+                          <td>{b.activity}</td>
+                          <td>{projectMap.get(b.project_id)?.name || '—'}</td>
+                          <td>{b.tags?.map((t) => <span key={t} className="tag-pill">#{t}</span>)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )
+              )}
+
+              {calView === 'split' && (
+                <div className="split-layout">
+                  <div className="week-grid" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
+                    {weekDays.slice(0, 3).map((day) => (
+                      <div key={day} className="week-col">
+                        <div className="week-col-header">{day}</div>
+                        {blocks.filter((b) => b.work_date === day).map((b) => (
+                          <div key={b.id} className="time-chip">
+                            <strong>{b.activity}</strong>
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                  <table className="data-table">
+                    <thead><tr><th>Date</th><th>Activity</th><th>Time</th></tr></thead>
+                    <tbody>
+                      {blocks.map((b) => (
+                        <tr key={b.id}>
+                          <td>{b.work_date}</td>
+                          <td>{b.activity}</td>
+                          <td>{b.start_at.slice(11, 16)}–{b.end_at.slice(11, 16)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {calView === 'timesheet' && (
+                <div className="card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
+                    <strong>Weekly Timesheet</strong>
+                    <button
+                      className="btn-secondary"
+                      onClick={async () => {
+                        await api.copyLastWeek(weekFrom);
+                        setTimesheet(await api.getTimesheet(weekFrom, weekTo));
                       }}
                     >
-                      <div>
-                        <strong>{startLabel} – {endLabel}</strong>{' '}
-                        <span className="badge">{catName}</span>{' '}
-                        <span>{b.activity}</span>{' '}
-                        {b.edited_after_cutoff && <span className="badge warning">Edited after cutoff</span>}
-                      </div>
-                      <button
-                        className="btn secondary"
-                        onClick={() =>
-                          api.deleteTimeBlock(b.id).then(() => setBlocks((p) => p.filter((x) => x.id !== b.id)))
-                        }
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </section>
-        )}
-
-        {route === 'team' && (
-          <section className="view active">
-            <h2>Team Logs</h2>
-            <div className="card">
-              {teamLogs.map((l) => (
-                <div key={l.id} style={{ padding: '6px 0' }}>
-                  <strong>{l.staff_name}</strong> ({l.category_name}): {l.activity}
+                      Copy last week
+                    </button>
+                  </div>
+                  {timesheet.length === 0 ? (
+                    <EmptyState
+                      title="No timesheet entries this week"
+                      description="Log time above or copy last week's entries."
+                    />
+                  ) : (
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th>Project</th>
+                          {weekDays.map((d) => <th key={d}>{d.slice(5)}</th>)}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Array.from(new Set(timesheet.map((c) => c.project_id))).map((pid) => {
+                          const pName = timesheet.find((c) => c.project_id === pid)?.project_name || '';
+                          return (
+                            <tr key={pid}>
+                              <td><strong>{pName}</strong></td>
+                              {weekDays.map((d) => {
+                                const cell = timesheet.find((c) => c.project_id === pid && c.work_date === d);
+                                return <td key={d}>{cell ? `${(cell.total_minutes / 60).toFixed(1)}h` : '—'}</td>;
+                              })}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  )}
                 </div>
-              ))}
-            </div>
-          </section>
-        )}
+              )}
+            </>
+          )}
 
-        {route === 'dashboard' && productivity && (
-          <section className="view active">
-            <div className="toolbar">
-              <h2>Productivity Dashboard</h2>
-              <div className="toolbar-actions no-print">
-                <a className="btn secondary" href={`/api/admin/export?from=${date}&to=${date}`}>Export CSV</a>
-                <button className="btn primary" onClick={() => window.print()}>Print / Save PDF</button>
+          {/* PROJECTS ROUTE */}
+          {route === 'projects' && (
+            <>
+              <div className="page-header">
+                <h1 className="page-title">Projects</h1>
               </div>
-            </div>
-            <div className="kpi-grid">
-              <div className="kpi-card">
-                <span className="kpi-label">Active Staff</span>
-                <strong className="kpi-value">{productivity.active_staff_count}</strong>
-              </div>
-              <div className="kpi-card">
-                <span className="kpi-label">Logged Minutes</span>
-                <strong className="kpi-value">{productivity.logged_minutes}</strong>
-              </div>
-              <div className="kpi-card">
-                <span className="kpi-label">Expected Minutes</span>
-                <strong className="kpi-value">{productivity.expected_minutes}</strong>
-              </div>
-              <div className="kpi-card">
-                <span className="kpi-label">Post-Cutoff Edits</span>
-                <strong className="kpi-value warning">{productivity.post_cutoff_edits}</strong>
-              </div>
-            </div>
-            {aiInsights && (
-              <div className="card" style={{ marginTop: 16 }}>
-                <h3>
-                  Productivity Trend: {aiInsights.trend.toUpperCase()} ({aiInsights.trend_delta_percent}%)
-                </h3>
-                <ul>
-                  {aiInsights.advisory_insights.map((ins, i) => (
-                    <li key={i}>{ins}</li>
-                  ))}
-                </ul>
-                {aiInsights.human_review_required && (
-                  <p className="muted">Advisory only — human-in-the-loop review required.</p>
-                )}
-              </div>
-            )}
-            {evaluations && (
-              <div className="card" style={{ marginTop: 16 }}>
-                <h3>AI Staff Performance Summary</h3>
-                <p className="muted">{evaluations.executive_summary}</p>
-                <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                  <thead>
-                    <tr style={{ textAlign: 'left', borderBottom: '1px solid #e5e7eb' }}>
-                      <th style={{ padding: '8px' }}>Staff</th>
-                      <th style={{ padding: '8px' }}>Logged / Target</th>
-                      <th style={{ padding: '8px' }}>Utilization</th>
-                      <th style={{ padding: '8px' }}>AI Summary</th>
-                    </tr>
-                  </thead>
+              <form className="card" style={{ display: 'flex', gap: 10 }} onSubmit={handleCreateProject}>
+                <input
+                  className="quick-log-input"
+                  placeholder="New project name..."
+                  value={newProjName}
+                  onChange={(e) => setNewProjName(e.target.value)}
+                />
+                <input type="color" value={newProjColor} onChange={(e) => setNewProjColor(e.target.value)} />
+                <button className="btn-primary" type="submit">+ New Project</button>
+              </form>
+              {projects.length === 0 ? (
+                <EmptyState title="Ready to organize your work?" description="Projects group your tasks and time entries." />
+              ) : (
+                <table className="data-table">
+                  <thead><tr><th>Project</th><th>Status</th><th>Action</th></tr></thead>
                   <tbody>
-                    {evaluations.evaluations.map((ev) => (
-                      <tr key={ev.staff_id} style={{ borderBottom: '1px solid #f3f4f6' }}>
-                        <td style={{ padding: '8px' }}>{ev.name}</td>
-                        <td style={{ padding: '8px' }}>{ev.logged_minutes}m / {ev.expected_minutes}m</td>
-                        <td style={{ padding: '8px' }}>{ev.utilization_percent}%</td>
-                        <td style={{ padding: '8px' }}>{ev.ai_summary}</td>
+                    {projects.map((p) => (
+                      <tr key={p.id}>
+                        <td><span className="badge-dot" style={{ background: p.color }} />{p.name}</td>
+                        <td>{p.archived_at ? 'Archived' : 'Active'}</td>
+                        <td>
+                          <button
+                            className="btn-secondary"
+                            onClick={async () => {
+                              await api.updateProject(p.id, { archived: !p.archived_at });
+                              setProjects(await api.listProjects());
+                            }}
+                          >
+                            {p.archived_at ? 'Restore' : 'Archive'}
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              </div>
-            )}
-          </section>
-        )}
+              )}
+            </>
+          )}
 
-        {route === 'staff' && (
-          <section className="view active">
-            <div className="toolbar">
-              <h2>Manage Staff</h2>
-              <span className="muted">{staffList.length} staff members</span>
-            </div>
+          {/* TASKS ROUTE */}
+          {route === 'tasks' && (
+            <>
+              <div className="page-header">
+                <h1 className="page-title">Tasks · {tasksView === 'list' ? 'List' : 'Board'}</h1>
+              </div>
+              <Toolbar
+                views={[
+                  { value: 'list', label: 'List' },
+                  { value: 'board', label: 'Board' },
+                ]}
+                activeView={tasksView}
+                onViewChange={(v) => setTasksView(v as TasksView)}
+                rightSlot={
+                  <form style={{ display: 'flex', gap: 8 }} onSubmit={handleCreateTask}>
+                    <input
+                      className="quick-log-select"
+                      placeholder="New task title..."
+                      value={newTaskTitle}
+                      onChange={(e) => setNewTaskTitle(e.target.value)}
+                    />
+                    <button className="btn-primary" type="submit">+ New Task</button>
+                  </form>
+                }
+              />
+              {tasks.length === 0 ? (
+                <EmptyState title="What do you plan to work on today?" description="Create your first task to organize your time." />
+              ) : tasksView === 'list' ? (
+                <table className="data-table">
+                  <thead><tr><th>Task</th><th>Project</th><th>Status</th><th>Priority</th></tr></thead>
+                  <tbody>
+                    {tasks.map((t) => (
+                      <tr key={t.id}>
+                        <td>{t.title}</td>
+                        <td>{projectMap.get(t.project_id)?.name || '—'}</td>
+                        <td>
+                          <select
+                            className="quick-log-select"
+                            value={t.status}
+                            onChange={async (e) => {
+                              await api.updateTask(t.id, { status: e.target.value });
+                              setTasks(await api.listTasks());
+                            }}
+                          >
+                            <option value="todo">To Do</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="done">Done</option>
+                          </select>
+                        </td>
+                        <td>{t.priority}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <div className="kanban-board">
+                  {(['todo', 'in_progress', 'done'] as const).map((col) => (
+                    <div key={col} className="kanban-col">
+                      <h4>{col.replace('_', ' ')} ({tasks.filter((t) => t.status === col).length})</h4>
+                      {tasks.filter((t) => t.status === col).map((t) => (
+                        <div key={t.id} className="task-card">
+                          <strong>{t.title}</strong>
+                          <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
+                            {projectMap.get(t.project_id)?.name || 'Project'} · {t.priority}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {/* REPORTS ROUTE */}
+          {route === 'reports' && (
+            <>
+              <div className="page-header">
+                <h1 className="page-title">Reports</h1>
+              </div>
+              <WidgetErrorBoundary title="Productivity Summary">
+                {productivity ? (
+                  <div className="card">
+                    <h3>Summary ({weekFrom} – {weekTo})</h3>
+                    <p style={{ marginTop: 6, fontSize: 13 }}>
+                      Logged: <strong>{(productivity.logged_minutes / 60).toFixed(1)}h</strong> / Expected:{' '}
+                      <strong>{(productivity.expected_minutes / 60).toFixed(1)}h</strong> · Staff:{' '}
+                      <strong>{productivity.active_staff_count}</strong>
+                    </p>
+                  </div>
+                ) : (
+                  <EmptyState title="No report data yet" description="Log time to see your productivity summary." />
+                )}
+              </WidgetErrorBoundary>
+              {aiInsights && (
+                <WidgetErrorBoundary title="AI Insights">
+                  <div className="card">
+                    <h3>Insights ({aiInsights.trend})</h3>
+                    <ul style={{ paddingLeft: 18, marginTop: 8, fontSize: 13 }}>
+                      {aiInsights.advisory_insights.map((ins, idx) => <li key={idx}>{ins}</li>)}
+                    </ul>
+                  </div>
+                </WidgetErrorBoundary>
+              )}
+            </>
+          )}
+
+          {/* TEAM, STAFF, TICKETS */}
+          {route === 'team' && (
             <div className="card">
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr style={{ textAlign: 'left', borderBottom: '1px solid #e5e7eb' }}>
-                    <th style={{ padding: '8px' }}>ID</th>
-                    <th style={{ padding: '8px' }}>Name</th>
-                    <th style={{ padding: '8px' }}>Email</th>
-                    <th style={{ padding: '8px' }}>Role</th>
-                    <th style={{ padding: '8px' }}>Daily Target (min)</th>
-                    <th style={{ padding: '8px' }}>Status</th>
-                  </tr>
-                </thead>
+              <h2 style={{ marginBottom: 12 }}>Team Logs ({date})</h2>
+              {teamLogs.length === 0 ? (
+                <EmptyState title="No team logs" description="No entries found for this date." />
+              ) : (
+                <table className="data-table">
+                  <thead><tr><th>Staff</th><th>Activity</th><th>Project</th></tr></thead>
+                  <tbody>
+                    {teamLogs.map((l) => (
+                      <tr key={l.id}><td>{l.staff_name}</td><td>{l.activity}</td><td>{l.category_name}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+
+          {route === 'staff' && (
+            <div className="card">
+              <h2 style={{ marginBottom: 12 }}>Staff</h2>
+              <table className="data-table">
+                <thead><tr><th>Name</th><th>Email</th><th>Role</th></tr></thead>
                 <tbody>
                   {staffList.map((s) => (
-                    <tr key={s.id} style={{ borderBottom: '1px solid #f3f4f6' }}>
-                      <td style={{ padding: '8px' }}>{s.employee_id}</td>
-                      <td style={{ padding: '8px' }}>{s.name}</td>
-                      <td style={{ padding: '8px' }}>{s.email}</td>
-                      <td style={{ padding: '8px' }}>
-                        <select
-                          value={s.role}
-                          onChange={(e) => {
-                            const role = e.target.value as StaffRole;
-                            api.updateStaff(s.id, { role }).then((updated) =>
-                              setStaffList((prev) => prev.map((x) => (x.id === s.id ? updated : x)))
-                            ).catch((err: Error) => setError(err.message));
-                          }}
-                        >
-                          <option value="staff">staff</option>
-                          <option value="manager">manager</option>
-                          <option value="admin">admin</option>
-                        </select>
-                      </td>
-                      <td style={{ padding: '8px' }}>{s.expected_daily_minutes}</td>
-                      <td style={{ padding: '8px' }}>
-                        <button
-                          className="btn secondary"
-                          onClick={() =>
-                            api.updateStaff(s.id, { is_active: !s.is_active }).then((updated) =>
-                              setStaffList((prev) => prev.map((x) => (x.id === s.id ? updated : x)))
-                            ).catch((err: Error) => setError(err.message))
-                          }
-                        >
-                          {s.is_active ? 'Active' : 'Inactive'}
-                        </button>
-                      </td>
-                    </tr>
+                    <tr key={s.id}><td>{s.name}</td><td>{s.email}</td><td>{s.role}</td></tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </section>
-        )}
+          )}
 
-        {route === 'import' && (
-          <section className="view active">
-            <h2>Import Staff CSV</h2>
+          {route === 'tickets' && (
             <div className="card">
-              <input type="file" accept=".csv" onChange={(e) => setCsvFile(e.target.files?.[0] ?? null)} />
-              <button className="btn secondary" onClick={handlePreviewCsv}>Preview</button>
-              {preview && (
-                <div>
-                  <p>Valid rows: {preview.valid_count}, Errors: {preview.errors.length}</p>
-                  {preview.errors.length === 0 && (
-                    <button className="btn primary" onClick={handleCommitCsv}>Commit Import</button>
-                  )}
-                </div>
+              <h2 style={{ marginBottom: 12 }}>Support Tickets</h2>
+              {tickets.length === 0 ? (
+                <EmptyState title="No tickets" description="All clear!" />
+              ) : (
+                <table className="data-table">
+                  <thead><tr><th>Route</th><th>Description</th><th>Status</th></tr></thead>
+                  <tbody>
+                    {tickets.map((t) => (
+                      <tr key={t.id}><td>{t.route}</td><td>{t.description}</td><td>{t.status}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
               )}
             </div>
-          </section>
-        )}
-
-        {route === 'tickets' && (
-          <section className="view active">
-            <h2>Admin Bug Reporter & Tickets</h2>
-            <form className="card" onSubmit={handleCreateTicket} style={{ marginBottom: 16 }}>
-              <p className="muted">1. Reproduce issue &rarr; 2. Add note &rarr; 3. Submit</p>
-              <input
-                type="text"
-                placeholder="Describe the issue"
-                value={ticketDesc}
-                onChange={(e) => setTicketDesc(e.target.value)}
-                required
-              />
-              <button className="btn primary" type="submit">Submit Ticket</button>
-            </form>
-            <div className="card">
-              {tickets.map((t) => (
-                <div
-                  key={t.id}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: '10px 0',
-                    borderBottom: '1px solid #f3f4f6',
-                    gap: 12,
-                  }}
-                >
-                  <div>
-                    <strong>{t.reporter_name}</strong>{' '}
-                    <span className="muted">({t.reporter_email})</span>{' '}
-                    <span className="badge">{t.route}</span>
-                    <div>{t.description}</div>
-                  </div>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                    {user.role === 'admin' ? (
-                      <select
-                        value={t.status}
-                        onChange={(e) =>
-                          api
-                            .updateTicketStatus(t.id, e.target.value)
-                            .then((updated) =>
-                              setTickets((prev) => prev.map((x) => (x.id === t.id ? updated : x)))
-                            )
-                            .catch((err: Error) => setError(err.message))
-                        }
-                      >
-                        <option value="open">open</option>
-                        <option value="in_progress">in_progress</option>
-                        <option value="resolved">resolved</option>
-                      </select>
-                    ) : (
-                      <span className="badge">{t.status}</span>
-                    )}
-                    <button
-                      className="btn secondary"
-                      onClick={() => navigator.clipboard.writeText(JSON.stringify(t, null, 2))}
-                    >
-                      Copy Debug Bundle
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-      </main>
+          )}
+        </main>
+      </div>
     </div>
   );
 }

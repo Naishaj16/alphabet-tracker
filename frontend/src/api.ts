@@ -14,10 +14,40 @@ export interface StaffMember extends StaffUser {
   is_active: boolean;
 }
 
-export interface Category {
+export interface Project {
   id: string;
   name: string;
+  color: string;
   archived_at: string | null;
+  created_at: string;
+}
+
+export interface Task {
+  id: string;
+  project_id: string;
+  title: string;
+  assignee_id: string | null;
+  status: 'todo' | 'in_progress' | 'done';
+  priority: 'low' | 'medium' | 'high';
+  due_date: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SavedView {
+  id: string;
+  scope: string;
+  name: string;
+  query_state: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface TimesheetCell {
+  project_id: string;
+  project_name: string;
+  project_color: string;
+  work_date: string;
+  total_minutes: number;
 }
 
 export interface TimeBlock {
@@ -26,7 +56,9 @@ export interface TimeBlock {
   start_at: string;
   end_at: string;
   activity: string;
-  category_id: string;
+  project_id: string;
+  task_id: string | null;
+  tags: string[];
   edited_after_cutoff: boolean;
 }
 
@@ -174,5 +206,62 @@ export const api = {
     requestJson<SupportTicket>(`/api/admin/tickets/${id}`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
+    }),
+  listProjects: () => requestJson<Project[]>('/api/projects'),
+  createProject: (body: { name: string; color?: string }) =>
+    requestJson<Project>('/api/projects', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateProject: (id: string, body: { name?: string; color?: string; archived?: boolean }) =>
+    requestJson<Project>(`/api/projects/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  listTasks: () => requestJson<Task[]>('/api/tasks'),
+  createTask: (body: {
+    project_id: string;
+    title: string;
+    assignee_id?: string;
+    status?: string;
+    priority?: string;
+    due_date?: string;
+  }) =>
+    requestJson<Task>('/api/tasks', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateTask: (
+    id: string,
+    body: {
+      project_id?: string;
+      title?: string;
+      assignee_id?: string;
+      status?: string;
+      priority?: string;
+      due_date?: string;
+    }
+  ) =>
+    requestJson<Task>(`/api/tasks/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  deleteTask: (id: string) =>
+    requestJson<void>(`/api/tasks/${id}`, { method: 'DELETE' }),
+  listSavedViews: (scope?: string) =>
+    requestJson<SavedView[]>(`/api/saved-views${scope ? `?scope=${encodeURIComponent(scope)}` : ''}`),
+  createSavedView: (body: { scope: string; name: string; query_state: Record<string, unknown> }) =>
+    requestJson<SavedView>('/api/saved-views', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  deleteSavedView: (id: string) =>
+    requestJson<void>(`/api/saved-views/${id}`, { method: 'DELETE' }),
+  getTimesheet: (from: string, to: string) =>
+    requestJson<TimesheetCell[]>(`/api/timesheet?from=${from}&to=${to}`),
+  copyLastWeek: (target_week_start: string) =>
+    requestJson<{ copied_count: number }>('/api/timesheet/copy-last-week', {
+      method: 'POST',
+      body: JSON.stringify({ target_week_start }),
     }),
 };

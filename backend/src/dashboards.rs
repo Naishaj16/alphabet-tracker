@@ -56,7 +56,7 @@ pub async fn team_logs(
                tb.activity, c.name AS category_name, tb.edited_after_cutoff
         FROM time_blocks tb
         JOIN staff s ON s.id = tb.staff_id
-        JOIN categories c ON c.id = tb.category_id
+        JOIN projects c ON c.id = tb.project_id
         WHERE (tb.staff_id IN (SELECT id FROM subordinates) OR tb.snapshot_manager_id = $1)
           AND tb.work_date BETWEEN $2 AND $3
         ORDER BY tb.work_date DESC, tb.start_at ASC
@@ -135,7 +135,7 @@ pub async fn admin_productivity(
         SELECT c.name AS category_name,
                COALESCE(SUM(EXTRACT(EPOCH FROM (tb.end_at - tb.start_at)) / 60), 0)::bigint AS logged_minutes
         FROM time_blocks tb
-        JOIN categories c ON c.id = tb.category_id
+        JOIN projects c ON c.id = tb.project_id
         WHERE tb.work_date BETWEEN $1 AND $2
         GROUP BY c.name
         ORDER BY logged_minutes DESC
@@ -199,7 +199,7 @@ pub async fn admin_export_csv(
                c.name AS category_name, tb.activity, tb.edited_after_cutoff
         FROM time_blocks tb
         JOIN staff s ON s.id = tb.staff_id
-        JOIN categories c ON c.id = tb.category_id
+        JOIN projects c ON c.id = tb.project_id
         WHERE tb.work_date BETWEEN $1 AND $2
         ORDER BY tb.work_date ASC, s.employee_id ASC, tb.start_at ASC
         "#,

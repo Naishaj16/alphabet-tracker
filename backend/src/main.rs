@@ -3,6 +3,7 @@ mod ai_insights;
 mod auth;
 mod dashboards;
 mod error;
+mod projects_tasks;
 mod state;
 mod tickets;
 mod time_blocks;
@@ -136,12 +137,33 @@ async fn main() {
             patch(admin_import::update_staff),
         )
         .route(
-            "/api/admin/categories",
-            get(admin_import::list_categories).post(admin_import::create_category),
+            "/api/projects",
+            get(projects_tasks::list_projects).post(projects_tasks::create_project),
         )
         .route(
-            "/api/admin/categories/{id}",
-            patch(admin_import::update_category),
+            "/api/projects/{id}",
+            patch(projects_tasks::update_project),
+        )
+        .route(
+            "/api/tasks",
+            get(projects_tasks::list_tasks).post(projects_tasks::create_task),
+        )
+        .route(
+            "/api/tasks/{id}",
+            patch(projects_tasks::update_task).delete(projects_tasks::delete_task),
+        )
+        .route(
+            "/api/saved-views",
+            get(projects_tasks::list_saved_views).post(projects_tasks::create_saved_view),
+        )
+        .route(
+            "/api/saved-views/{id}",
+            axum::routing::delete(projects_tasks::delete_saved_view),
+        )
+        .route("/api/timesheet", get(projects_tasks::get_timesheet))
+        .route(
+            "/api/timesheet/copy-last-week",
+            post(projects_tasks::copy_last_week),
         )
         .route(
             "/api/admin/staff/import/preview",
