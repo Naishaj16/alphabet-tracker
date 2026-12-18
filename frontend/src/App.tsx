@@ -40,8 +40,11 @@ export default function App() {
   const [timerStart, setTimerStart] = useState<number | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
 
-  const [csvFile, setCsvFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<ImportPreviewResponse | null>(null);
+  // New Project / Task forms
+  const [newProjName, setNewProjName] = useState('');
+  const [newProjColor, setNewProjColor] = useState('#b8338a');
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTicketDesc, setNewTicketDesc] = useState('');
 
   const [ticketDesc, setTicketDesc] = useState('');
 
@@ -244,6 +247,41 @@ export default function App() {
       setError((err as Error).message);
     }
   }
+
+  async function handleCreateTask(e: React.FormEvent) {
+    e.preventDefault();
+    const title = newTaskTitle.trim() || window.prompt('Task title:')?.trim() || '';
+    if (!title || !projectId) return;
+    await api.createTask({ project_id: projectId, title });
+    setNewTaskTitle('');
+    setTasks(await api.listTasks());
+  }
+
+  if (loading) return <div className="page-content">Loading...</div>;
+  if (!user) {
+    return (
+      <div className="empty-state" style={{ maxWidth: 420, margin: '80px auto' }}>
+        <h3>Alphabet Tracker</h3>
+        <p>Sign in to log your time and manage projects.</p>
+        <a className="btn-primary" href="/api/auth/google" style={{ textDecoration: 'none', display: 'inline-block' }}>
+          Sign in with Google
+        </a>
+        <div style={{ marginTop: 16, display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+          <a className="btn-secondary" href="/api/auth/dev-login?email=staff@alphabet.local" style={{ textDecoration: 'none' }}>
+            Dev: Staff
+          </a>
+          <a className="btn-secondary" href="/api/auth/dev-login?email=manager@alphabet.local" style={{ textDecoration: 'none' }}>
+            Dev: Manager
+          </a>
+          <a className="btn-secondary" href="/api/auth/dev-login?email=admin@alphabet.local" style={{ textDecoration: 'none' }}>
+            Dev: Admin
+          </a>
+        </div>
+      </div>
+    );
+  }
+
+  const projectMap = new Map(projects.map((p) => [p.id, p]));
 
   return (
     <div id="app-shell" className="app-shell">
@@ -463,6 +501,61 @@ export default function App() {
                             </td>
                           );
                         })}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+
+          {/* PROJECTS ROUTE */}
+          {route === 'projects' && (
+            <>
+              <div className="page-header">
+                <h1 className="page-title">Projects</h1>
+              </div>
+              {user.role === 'admin' && (
+                <form className="card" style={{ display: 'flex', gap: 10 }} onSubmit={handleCreateProject}>
+                  <input
+                    className="quick-log-input"
+                    placeholder="New project name..."
+                    value={newProjName}
+                    onChange={(e) => setNewProjName(e.target.value)}
+                  />
+                  <input type="color" value={newProjColor} onChange={(e) => setNewProjColor(e.target.value)} />
+                  <button className="btn-primary" type="submit">+ New Project</button>
+                </form>
+              )}
+              {projects.length === 0 ? (
+                <EmptyState title="No projects yet" description="Ask an admin to create projects." />
+              ) : (
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Project</th>
+                      <th>Status</th>
+                      {user.role === 'admin' && <th>Action</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {projects.map((p) => (
+                      <tr key={p.id}>
+                        <td><span className="badge-dot" style={{ background: p.color }} />{p.name}</td>
+                        <td>{p.archived_at ? 'Archived' : 'Active'}</td>
+                        {user.role === 'admin' && (
+                          <td>
+                            <button
+                              className="btn-secondary"
+                              onClick={async () => {
+                                await api.updateProject(p.id, { archived: !p.archived_at });
+                                setProjects(await api.listProjects());
+                              }}
+                            >
+                              {p.archived_at ? 'Restore' : 'Archive'}
+                            </button>
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
@@ -651,15 +744,36 @@ export default function App() {
           <section className="view active">
             <h2>Import Staff CSV</h2>
             <div className="card">
-              <input type="file" accept=".csv" onChange={(e) => setCsvFile(e.target.files?.[0] ?? null)} />
-              <button className="btn secondary" onClick={handlePreviewCsv}>Preview</button>
-              {preview && (
-                <div>
-                  <p>Valid rows: {preview.valid_count}, Errors: {preview.errors.length}</p>
-                  {preview.errors.length === 0 && (
-                    <button className="btn primary" onClick={handleCommitCsv}>Commit Import</button>
-                  )}
-                </div>
+              <h2 style={{ marginBottom: 12 }}>Support Tickets</h2>
+              <form
+                style={{ display: 'flex', gap: 10, marginBottom: 16 }}
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!newTicketDesc.trim()) return;
+                  await api.createTicket({ route, description: newTicketDesc.trim() });
+                  setNewTicketDesc('');
+                  setTickets(await api.listTickets());
+                }}
+              >
+                <input
+                  className="quick-log-input"
+                  placeholder="Describe your issue or request..."
+                  value={newTicketDesc}
+                  onChange={(e) => setNewTicketDesc(e.target.value)}
+                />
+                <button className="btn-primary" type="submit">+ New Ticket</button>
+              </form>
+              {tickets.length === 0 ? (
+                <EmptyState title="No tickets" description="All clear!" />
+              ) : (
+                <table className="data-table">
+                  <thead><tr><th>Route</th><th>Description</th><th>Status</th></tr></thead>
+                  <tbody>
+                    {tickets.map((t) => (
+                      <tr key={t.id}><td>{t.route}</td><td>{t.description}</td><td>{t.status}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
               )}
             </div>
           </section>
