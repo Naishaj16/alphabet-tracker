@@ -10,7 +10,7 @@ use sqlx::FromRow;
 use uuid::Uuid;
 
 use crate::{
-    auth::AuthenticatedStaff,
+    auth::AuthUser,
     error::AppError,
     state::AppState,
 };
@@ -41,7 +41,7 @@ pub struct UpdateProjectRequest {
 
 pub async fn list_projects(
     State(state): State<AppState>,
-    _user: AuthenticatedStaff,
+    _user: AuthUser,
 ) -> Result<Json<Vec<ProjectDto>>, AppError> {
     let rows = sqlx::query_as::<_, ProjectDto>(
         "SELECT id, name, color, archived_at, created_at FROM projects ORDER BY name ASC",
@@ -53,7 +53,7 @@ pub async fn list_projects(
 
 pub async fn create_project(
     State(state): State<AppState>,
-    _user: AuthenticatedStaff,
+    _user: AuthUser,
     Json(req): Json<CreateProjectRequest>,
 ) -> Result<(StatusCode, Json<ProjectDto>), AppError> {
     let name = req.name.trim();
@@ -77,7 +77,7 @@ pub async fn create_project(
 
 pub async fn update_project(
     State(state): State<AppState>,
-    _user: AuthenticatedStaff,
+    _user: AuthUser,
     Path(id): Path<Uuid>,
     Json(req): Json<UpdateProjectRequest>,
 ) -> Result<Json<ProjectDto>, AppError> {
@@ -147,7 +147,7 @@ pub struct UpdateTaskRequest {
 
 pub async fn list_tasks(
     State(state): State<AppState>,
-    _user: AuthenticatedStaff,
+    _user: AuthUser,
 ) -> Result<Json<Vec<TaskDto>>, AppError> {
     let rows = sqlx::query_as::<_, TaskDto>(
         "SELECT id, project_id, title, assignee_id, status, priority, due_date, created_at, updated_at FROM tasks ORDER BY created_at DESC",
@@ -159,7 +159,7 @@ pub async fn list_tasks(
 
 pub async fn create_task(
     State(state): State<AppState>,
-    _user: AuthenticatedStaff,
+    _user: AuthUser,
     Json(req): Json<CreateTaskRequest>,
 ) -> Result<(StatusCode, Json<TaskDto>), AppError> {
     let title = req.title.trim();
@@ -190,7 +190,7 @@ pub async fn create_task(
 
 pub async fn update_task(
     State(state): State<AppState>,
-    _user: AuthenticatedStaff,
+    _user: AuthUser,
     Path(id): Path<Uuid>,
     Json(req): Json<UpdateTaskRequest>,
 ) -> Result<Json<TaskDto>, AppError> {
@@ -227,7 +227,7 @@ pub async fn update_task(
 
 pub async fn delete_task(
     State(state): State<AppState>,
-    _user: AuthenticatedStaff,
+    _user: AuthUser,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
     let res = sqlx::query("DELETE FROM tasks WHERE id = $1")
@@ -265,7 +265,7 @@ pub struct CreateSavedViewRequest {
 
 pub async fn list_saved_views(
     State(state): State<AppState>,
-    user: AuthenticatedStaff,
+    user: AuthUser,
     Query(q): Query<SavedViewQuery>,
 ) -> Result<Json<Vec<SavedViewDto>>, AppError> {
     let rows = if let Some(scope) = q.scope {
@@ -289,7 +289,7 @@ pub async fn list_saved_views(
 
 pub async fn create_saved_view(
     State(state): State<AppState>,
-    user: AuthenticatedStaff,
+    user: AuthUser,
     Json(req): Json<CreateSavedViewRequest>,
 ) -> Result<(StatusCode, Json<SavedViewDto>), AppError> {
     let name = req.name.trim();
@@ -314,7 +314,7 @@ pub async fn create_saved_view(
 
 pub async fn delete_saved_view(
     State(state): State<AppState>,
-    user: AuthenticatedStaff,
+    user: AuthUser,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
     let res = sqlx::query("DELETE FROM saved_views WHERE id = $1 AND staff_id = $2")
@@ -347,7 +347,7 @@ pub struct TimesheetCellDto {
 
 pub async fn get_timesheet(
     State(state): State<AppState>,
-    user: AuthenticatedStaff,
+    user: AuthUser,
     Query(q): Query<TimesheetQuery>,
 ) -> Result<Json<Vec<TimesheetCellDto>>, AppError> {
     let rows = sqlx::query_as::<_, TimesheetCellDto>(
@@ -382,7 +382,7 @@ pub struct CopyLastWeekResponse {
 
 pub async fn copy_last_week(
     State(state): State<AppState>,
-    user: AuthenticatedStaff,
+    user: AuthUser,
     Json(req): Json<CopyLastWeekRequest>,
 ) -> Result<Json<CopyLastWeekResponse>, AppError> {
     let prev_start = req.target_week_start - Duration::days(7);
