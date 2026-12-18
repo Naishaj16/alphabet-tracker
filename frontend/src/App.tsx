@@ -15,6 +15,7 @@ import {
 } from './api';
 import { EmptyState } from './components/EmptyState';
 import { Toolbar } from './components/Toolbar';
+import { WeekCalendarGrid } from './components/WeekCalendarGrid';
 import { WidgetErrorBoundary } from './components/WidgetErrorBoundary';
 
 type Route = 'calendar' | 'reports' | 'projects' | 'tasks' | 'team' | 'staff' | 'tickets';
@@ -204,6 +205,17 @@ export default function App() {
         <a className="btn-primary" href="/api/auth/google" style={{ textDecoration: 'none', display: 'inline-block' }}>
           Sign in with Google
         </a>
+        <div style={{ marginTop: 16, display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+          <a className="btn-secondary" href="/api/auth/dev-login?email=staff@alphabet.local" style={{ textDecoration: 'none' }}>
+            Dev: Staff
+          </a>
+          <a className="btn-secondary" href="/api/auth/dev-login?email=manager@alphabet.local" style={{ textDecoration: 'none' }}>
+            Dev: Manager
+          </a>
+          <a className="btn-secondary" href="/api/auth/dev-login?email=admin@alphabet.local" style={{ textDecoration: 'none' }}>
+            Dev: Admin
+          </a>
+        </div>
       </div>
     );
   }
@@ -232,15 +244,19 @@ export default function App() {
           </button>
         </div>
 
-        <div className="nav-group">
-          <div className="nav-group-label">Analyze</div>
-          <button className={`nav-item ${route === 'reports' ? 'active' : ''}`} onClick={() => setRoute('reports')}>
-            <span>◔</span><span className="nav-label">Reports</span>
-          </button>
-          <button className={`nav-item ${route === 'team' ? 'active' : ''}`} onClick={() => setRoute('team')}>
-            <span>☷</span><span className="nav-label">Team Logs</span>
-          </button>
-        </div>
+        {(user.role === 'admin' || user.role === 'manager') && (
+          <div className="nav-group">
+            <div className="nav-group-label">Analyze</div>
+            {user.role === 'admin' && (
+              <button className={`nav-item ${route === 'reports' ? 'active' : ''}`} onClick={() => setRoute('reports')}>
+                <span>◔</span><span className="nav-label">Reports</span>
+              </button>
+            )}
+            <button className={`nav-item ${route === 'team' ? 'active' : ''}`} onClick={() => setRoute('team')}>
+              <span>☷</span><span className="nav-label">Team Logs</span>
+            </button>
+          </div>
+        )}
 
         <div className="nav-group">
           <div className="nav-group-label">Manage</div>
@@ -343,27 +359,29 @@ export default function App() {
               />
 
               {calView === 'week' && (
-                <div className="week-grid">
-                  {weekDays.map((day) => {
-                    const dayBlocks = blocks.filter((b) => b.work_date === day);
-                    return (
-                      <div key={day} className="week-col">
-                        <div className="week-col-header">{day}</div>
-                        {dayBlocks.map((b) => {
-                          const proj = projectMap.get(b.project_id);
-                          return (
-                            <div key={b.id} className="time-chip" style={{ borderLeftColor: proj?.color || '#b8338a' }}>
-                              <strong>{b.activity}</strong>
-                              <div style={{ color: 'var(--text-muted)' }}>
-                                {proj?.name || 'Project'} · {b.start_at.slice(11, 16)}–{b.end_at.slice(11, 16)}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    );
-                  })}
-                </div>
+                <WeekCalendarGrid
+                  weekDays={weekDays}
+                  blocks={blocks}
+                  projectMap={projectMap}
+                  onCreateRange={(d, s, e) => {
+                    setDate(d);
+                    setStartHour(s);
+                    setEndHour(e);
+                    const desc = window.prompt(`Log time (${d} ${s}–${e}): What did you work on?`);
+                    if (desc && desc.trim() && projectId) {
+                      const start_at = new Date(`${d}T${s}:00`).toISOString();
+                      const end_at = new Date(`${d}T${e}:00`).toISOString();
+                      api.createTimeBlock({
+                        start_at,
+                        end_at,
+                        activity: desc.trim(),
+                        project_id: projectId,
+                      } as Parameters<typeof api.createTimeBlock>[0])
+                        .then(() => api.listTimeBlocks(weekFrom, weekTo).then(setBlocks))
+                        .catch((err: Error) => setError(err.message));
+                    }
+                  }}
+                />
               )}
 
               {calView === 'list' && (
@@ -577,10 +595,26 @@ export default function App() {
               ) : (
                 <div className="kanban-board">
                   {(['todo', 'in_progress', 'done'] as const).map((col) => (
-                    <div key={col} className="kanban-col">
+                    <div
+                      key={col}
+                      className="kanban-col"
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={async (e) => {
+                        const tid = e.dataTransfer.getData('text/plain');
+                        if (!tid) return;
+                        await api.updateTask(tid, { status: col });
+                        setTasks(await api.listTasks());
+                      }}
+                    >
                       <h4>{col.replace('_', ' ')} ({tasks.filter((t) => t.status === col).length})</h4>
                       {tasks.filter((t) => t.status === col).map((t) => (
-                        <div key={t.id} className="task-card">
+                        <div
+                          key={t.id}
+                          className="task-card"
+                          draggable
+                          onDragStart={(e) => e.dataTransfer.setData('text/plain', t.id)}
+                          style={{ cursor: 'grab' }}
+                        >
                           <strong>{t.title}</strong>
                           <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>
                             {projectMap.get(t.project_id)?.name || 'Project'} · {t.priority}
