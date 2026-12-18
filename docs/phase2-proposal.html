@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Alphabet Tracker — Phase 2 Proposal (Tasks &amp; Google Tasks API)</title>
+  <style>
+    :root {
+      --bg: #f8f7fa;
+      --surface: #ffffff;
+      --surface-muted: #f3f1f6;
+      --border: #e5e0ec;
+      --text: #1f1b24;
+      --text-muted: #6b6375;
+      --accent: #b8338a;
+      --accent-soft: #fdf2f8;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 32px 24px;
+    }
+    main { max-width: 860px; margin: 0 auto; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      margin-bottom: 16px;
+    }
+    h1 { font-size: 22px; color: var(--accent); margin-bottom: 6px; }
+    h2 { font-size: 16px; margin-bottom: 8px; }
+    .muted { color: var(--text-muted); font-size: 13px; }
+    ul { padding-left: 20px; font-size: 14px; margin-top: 8px; }
+    li { margin-bottom: 6px; }
+    .badge {
+      display: inline-block;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="card">
+      <span class="badge">Phase 2 Roadmap</span>
+      <h1>Tasks &amp; Google Tasks API Integration</h1>
+      <p class="muted">Deferred from Phase 1 so core time tracking, projects, and reporting stay fast and clutter-free.</p>
+    </div>
+
+    <div class="card">
+      <h2>1. Google OAuth + Tasks Scope</h2>
+      <ul>
+        <li>Add <code>https://www.googleapis.com/auth/tasks</code> to Google OAuth login in <code>backend/src/auth.rs</code>.</li>
+        <li>Store encrypted <code>google_access_token</code> &amp; <code>google_refresh_token</code> per staff member in Postgres.</li>
+        <li>Auto-refresh expired tokens before calling Google Tasks API.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>2. Two-Way Google Tasks Sync</h2>
+      <ul>
+        <li><strong>Pull:</strong> Fetch user's Google Task lists &amp; tasks from <code>https://tasks.googleapis.com/tasks/v1</code>.</li>
+        <li><strong>Push:</strong> Creating or completing a task in Alphabet Tracker syncs back to Google Tasks.</li>
+        <li><strong>Link to Time Blocks:</strong> Allow selecting any Google Task in the Quick-Log Bar when logging time.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>3. Toggl-Style Task UI (List, Board &amp; Slide-Over Drawer)</h2>
+      <ul>
+        <li>Re-enable <strong>Tasks</strong> in the sidebar with <strong>List</strong> and <strong>Kanban Board</strong> (drag-and-drop) views.</li>
+        <li>Use the right-hand slide-over <strong>New Task Drawer</strong> (Task name, Project, Due date, Priority, Status).</li>
+      </ul>
+    </div>
+  </main>
+</body>
+</html>
