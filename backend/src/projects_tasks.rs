@@ -58,7 +58,11 @@ pub async fn create_project(
 ) -> Result<(StatusCode, Json<ProjectDto>), AppError> {
     let name = req.name.trim();
     if name.is_empty() {
-        return Err(AppError::BadRequest("Project name is required".into()));
+        return Err(AppError::BadRequest {
+            code: "INVALID_INPUT",
+            message: "Project name is required".into(),
+            field: Some("name".into()),
+        });
     }
     let color = req.color.unwrap_or_else(|| "#b8338a".to_string());
     let row = sqlx::query_as::<_, ProjectDto>(
@@ -160,7 +164,11 @@ pub async fn create_task(
 ) -> Result<(StatusCode, Json<TaskDto>), AppError> {
     let title = req.title.trim();
     if title.is_empty() {
-        return Err(AppError::BadRequest("Task title is required".into()));
+        return Err(AppError::BadRequest {
+            code: "INVALID_INPUT",
+            message: "Task title is required".into(),
+            field: Some("title".into()),
+        });
     }
     let status = req.status.unwrap_or_else(|| "todo".to_string());
     let priority = req.priority.unwrap_or_else(|| "medium".to_string());
@@ -286,7 +294,11 @@ pub async fn create_saved_view(
 ) -> Result<(StatusCode, Json<SavedViewDto>), AppError> {
     let name = req.name.trim();
     if name.is_empty() {
-        return Err(AppError::BadRequest("View name is required".into()));
+        return Err(AppError::BadRequest {
+            code: "INVALID_INPUT",
+            message: "View name is required".into(),
+            field: Some("name".into()),
+        });
     }
     let row = sqlx::query_as::<_, SavedViewDto>(
         "INSERT INTO saved_views (staff_id, scope, name, query_state) VALUES ($1, $2, $3, $4) RETURNING id, scope, name, query_state, created_at",
