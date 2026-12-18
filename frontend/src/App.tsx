@@ -84,11 +84,6 @@ export default function App() {
   const [newProjName, setNewProjName] = useState('');
   const [newProjColor, setNewProjColor] = useState('#b8338a');
   const [newTaskTitle, setNewTaskTitle] = useState('');
-  const [taskDrawerOpen, setTaskDrawerOpen] = useState(false);
-  const [taskPriority, setTaskPriority] = useState<'low' | 'medium' | 'high'>('medium');
-  const [taskStatus, setTaskStatus] = useState<'todo' | 'in_progress' | 'done'>('todo');
-  const [taskDueDate, setTaskDueDate] = useState('');
-  const [newTicketDesc, setNewTicketDesc] = useState('');
 
   const weekDays = useMemo(() => getWeekDays(date), [date]);
   const weekFrom = weekDays[0];
@@ -196,16 +191,8 @@ export default function App() {
   async function handleCreateTask(e: React.FormEvent) {
     e.preventDefault();
     if (!newTaskTitle.trim() || !projectId) return;
-    await api.createTask({
-      project_id: projectId,
-      title: newTaskTitle.trim(),
-      priority: taskPriority,
-      status: taskStatus,
-      due_date: taskDueDate || undefined,
-    });
+    await api.createTask({ project_id: projectId, title: newTaskTitle.trim() });
     setNewTaskTitle('');
-    setTaskDueDate('');
-    setTaskDrawerOpen(false);
     setTasks(await api.listTasks());
   }
 
@@ -276,6 +263,9 @@ export default function App() {
           <button className={`nav-item ${route === 'projects' ? 'active' : ''}`} onClick={() => setRoute('projects')}>
             <span>▣</span><span className="nav-label">Projects</span>
           </button>
+          <button className={`nav-item ${route === 'tasks' ? 'active' : ''}`} onClick={() => setRoute('tasks')}>
+            <span>☑</span><span className="nav-label">Tasks</span>
+          </button>
           {(user.role === 'admin' || user.role === 'manager') && (
             <button className={`nav-item ${route === 'staff' ? 'active' : ''}`} onClick={() => setRoute('staff')}>
               <span>♟</span><span className="nav-label">Staff</span>
@@ -310,6 +300,12 @@ export default function App() {
           <select className="quick-log-select" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
             {projects.filter((p) => !p.archived_at).map((p) => (
               <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+          </select>
+          <select className="quick-log-select" value={taskId} onChange={(e) => setTaskId(e.target.value)}>
+            <option value="">No task</option>
+            {tasks.filter((t) => t.project_id === projectId).map((t) => (
+              <option key={t.id} value={t.id}>{t.title}</option>
             ))}
           </select>
           <input
@@ -503,47 +499,37 @@ export default function App() {
               <div className="page-header">
                 <h1 className="page-title">Projects</h1>
               </div>
-              {user.role === 'admin' && (
-                <form className="card" style={{ display: 'flex', gap: 10 }} onSubmit={handleCreateProject}>
-                  <input
-                    className="quick-log-input"
-                    placeholder="New project name..."
-                    value={newProjName}
-                    onChange={(e) => setNewProjName(e.target.value)}
-                  />
-                  <input type="color" value={newProjColor} onChange={(e) => setNewProjColor(e.target.value)} />
-                  <button className="btn-primary" type="submit">+ New Project</button>
-                </form>
-              )}
+              <form className="card" style={{ display: 'flex', gap: 10 }} onSubmit={handleCreateProject}>
+                <input
+                  className="quick-log-input"
+                  placeholder="New project name..."
+                  value={newProjName}
+                  onChange={(e) => setNewProjName(e.target.value)}
+                />
+                <input type="color" value={newProjColor} onChange={(e) => setNewProjColor(e.target.value)} />
+                <button className="btn-primary" type="submit">+ New Project</button>
+              </form>
               {projects.length === 0 ? (
-                <EmptyState title="No projects yet" description="Ask an admin to create projects." />
+                <EmptyState title="Ready to organize your work?" description="Projects group your tasks and time entries." />
               ) : (
                 <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Project</th>
-                      <th>Status</th>
-                      {user.role === 'admin' && <th>Action</th>}
-                    </tr>
-                  </thead>
+                  <thead><tr><th>Project</th><th>Status</th><th>Action</th></tr></thead>
                   <tbody>
                     {projects.map((p) => (
                       <tr key={p.id}>
                         <td><span className="badge-dot" style={{ background: p.color }} />{p.name}</td>
                         <td>{p.archived_at ? 'Archived' : 'Active'}</td>
-                        {user.role === 'admin' && (
-                          <td>
-                            <button
-                              className="btn-secondary"
-                              onClick={async () => {
-                                await api.updateProject(p.id, { archived: !p.archived_at });
-                                setProjects(await api.listProjects());
-                              }}
-                            >
-                              {p.archived_at ? 'Restore' : 'Archive'}
-                            </button>
-                          </td>
-                        )}
+                        <td>
+                          <button
+                            className="btn-secondary"
+                            onClick={async () => {
+                              await api.updateProject(p.id, { archived: !p.archived_at });
+                              setProjects(await api.listProjects());
+                            }}
+                          >
+                            {p.archived_at ? 'Restore' : 'Archive'}
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -566,9 +552,15 @@ export default function App() {
                 activeView={tasksView}
                 onViewChange={(v) => setTasksView(v as TasksView)}
                 rightSlot={
-                  <button className="btn-primary" type="button" onClick={() => setTaskDrawerOpen(true)}>
-                    + New task
-                  </button>
+                  <form style={{ display: 'flex', gap: 8 }} onSubmit={handleCreateTask}>
+                    <input
+                      className="quick-log-select"
+                      placeholder="New task title..."
+                      value={newTaskTitle}
+                      onChange={(e) => setNewTaskTitle(e.target.value)}
+                    />
+                    <button className="btn-primary" type="submit">+ New Task</button>
+                  </form>
                 }
               />
               {tasks.length === 0 ? (
@@ -705,24 +697,6 @@ export default function App() {
           {route === 'tickets' && (
             <div className="card">
               <h2 style={{ marginBottom: 12 }}>Support Tickets</h2>
-              <form
-                style={{ display: 'flex', gap: 10, marginBottom: 16 }}
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  if (!newTicketDesc.trim()) return;
-                  await api.createTicket({ route, description: newTicketDesc.trim() });
-                  setNewTicketDesc('');
-                  setTickets(await api.listTickets());
-                }}
-              >
-                <input
-                  className="quick-log-input"
-                  placeholder="Describe your issue or request..."
-                  value={newTicketDesc}
-                  onChange={(e) => setNewTicketDesc(e.target.value)}
-                />
-                <button className="btn-primary" type="submit">+ New Ticket</button>
-              </form>
               {tickets.length === 0 ? (
                 <EmptyState title="No tickets" description="All clear!" />
               ) : (
@@ -739,59 +713,6 @@ export default function App() {
           )}
         </main>
       </div>
-
-      {/* Toggl-style New Task Slide-Over Drawer */}
-      {taskDrawerOpen && (
-        <div className="drawer-backdrop" onClick={() => setTaskDrawerOpen(false)}>
-          <form className="drawer-panel" onClick={(e) => e.stopPropagation()} onSubmit={handleCreateTask}>
-            <div className="drawer-header">
-              <span>New task</span>
-              <button type="button" className="icon-btn" onClick={() => setTaskDrawerOpen(false)}>✕</button>
-            </div>
-            <div className="drawer-body">
-              <input
-                className="drawer-title-input"
-                placeholder="Task name"
-                autoFocus
-                value={newTaskTitle}
-                onChange={(e) => setNewTaskTitle(e.target.value)}
-              />
-              <div className="drawer-row">
-                <span className="drawer-row-label">Project</span>
-                <select className="quick-log-select" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-                  {projects.filter((p) => !p.archived_at).map((p) => (
-                    <option key={p.id} value={p.id}>{p.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="drawer-row">
-                <span className="drawer-row-label">Due date</span>
-                <input className="quick-log-select" type="date" value={taskDueDate} onChange={(e) => setTaskDueDate(e.target.value)} />
-              </div>
-              <div className="drawer-row">
-                <span className="drawer-row-label">Priority</span>
-                <select className="quick-log-select" value={taskPriority} onChange={(e) => setTaskPriority(e.target.value as 'low' | 'medium' | 'high')}>
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                </select>
-              </div>
-              <div className="drawer-row">
-                <span className="drawer-row-label">Status</span>
-                <select className="quick-log-select" value={taskStatus} onChange={(e) => setTaskStatus(e.target.value as 'todo' | 'in_progress' | 'done')}>
-                  <option value="todo">Todo</option>
-                  <option value="in_progress">In Progress</option>
-                  <option value="done">Done</option>
-                </select>
-              </div>
-            </div>
-            <div className="drawer-footer">
-              <button type="button" className="btn-secondary" onClick={() => setTaskDrawerOpen(false)}>Cancel</button>
-              <button type="submit" className="btn-primary">Create task</button>
-            </div>
-          </form>
-        </div>
-      )}
     </div>
   );
 }
