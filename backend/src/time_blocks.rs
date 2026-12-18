@@ -26,7 +26,9 @@ pub struct TimeBlockDto {
     pub start_at: DateTime<Utc>,
     pub end_at: DateTime<Utc>,
     pub activity: String,
-    pub category_id: Uuid,
+    pub project_id: Uuid,
+    pub task_id: Option<Uuid>,
+    pub tags: Vec<String>,
     pub edited_after_cutoff: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -43,7 +45,9 @@ pub struct CreateTimeBlockReq {
     pub start_at: DateTime<Utc>,
     pub end_at: DateTime<Utc>,
     pub activity: String,
-    pub category_id: Uuid,
+    pub project_id: Uuid,
+    pub task_id: Option<Uuid>,
+    pub tags: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -51,7 +55,9 @@ pub struct UpdateTimeBlockReq {
     pub start_at: Option<DateTime<Utc>>,
     pub end_at: Option<DateTime<Utc>>,
     pub activity: Option<String>,
-    pub category_id: Option<Uuid>,
+    pub project_id: Option<Uuid>,
+    pub task_id: Option<Uuid>,
+    pub tags: Option<Vec<String>>,
 }
 
 pub fn validate_date_range(from: NaiveDate, to: NaiveDate) -> Result<(), AppError> {
@@ -119,7 +125,7 @@ pub async fn list_time_blocks(
     validate_date_range(q.from, q.to)?;
     let rows = sqlx::query_as::<_, TimeBlockDto>(
         r#"
-        SELECT id, work_date, start_at, end_at, activity, category_id, edited_after_cutoff, created_at, updated_at
+        SELECT id, work_date, start_at, end_at, activity, project_id, task_id, tags, edited_after_cutoff, created_at, updated_at
         FROM time_blocks
         WHERE staff_id = $1 AND work_date BETWEEN $2 AND $3
         ORDER BY start_at ASC
@@ -173,9 +179,9 @@ pub async fn create_time_block(
 
     let block = sqlx::query_as::<_, TimeBlockDto>(
         r#"
-        INSERT INTO time_blocks (staff_id, work_date, start_at, end_at, activity, category_id, edited_after_cutoff, snapshot_manager_id)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        RETURNING id, work_date, start_at, end_at, activity, category_id, edited_after_cutoff, created_at, updated_at
+        INSERT INTO time_blocks (staff_id, work_date, start_at, end_at, activity, project_id, task_id, tags, edited_after_cutoff, snapshot_manager_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        RETURNING id, work_date, start_at, end_at, activity, project_id, task_id, tags, edited_after_cutoff, created_at, updated_at
         "#,
     )
     .bind(user.id)
@@ -183,7 +189,9 @@ pub async fn create_time_block(
     .bind(req.start_at)
     .bind(req.end_at)
     .bind(&activity)
-    .bind(req.category_id)
+    .bind(req.project_id)
+    .bind(req.task_id)
+    .bind(req.tags.unwrap_or_default())
     .bind(past_cutoff)
     .bind(manager_id)
     .fetch_one(&mut *tx)
@@ -227,7 +235,7 @@ pub async fn update_time_block(
 
     let existing = sqlx::query_as::<_, TimeBlockDto>(
         r#"
-        SELECT id, work_date, start_at, end_at, activity, category_id, edited_after_cutoff, created_at, updated_at
+        SELECT id, work_date, start_at, end_at, activity, project_id, task_id, tags, edited_after_cutoff, created_at, updated_at
         FROM time_blocks
         WHERE id = $1 AND staff_id = $2
         "#,
@@ -247,7 +255,9 @@ pub async fn update_time_block(
         .activity
         .map(|s| s.trim().to_string())
         .unwrap_or_else(|| existing.activity.clone());
-    let category_id = req.category_id.unwrap_or(existing.category_id);
+    let project_id = req.project_id.unwrap_or(existing.project_id);
+    let task_id = req.task_id.or(existing.task_id);
+    let tags = req.tags.unwrap_or(existing.tags.clone());
 
     let now = Utc::now();
     let work_date = ist_work_date(start_at);
@@ -261,17 +271,19 @@ pub async fn update_time_block(
     let updated = sqlx::query_as::<_, TimeBlockDto>(
         r#"
         UPDATE time_blocks
-        SET work_date = $1, start_at = $2, end_at = $3, activity = $4, category_id = $5,
-            edited_after_cutoff = $6, updated_at = NOW()
-        WHERE id = $7 AND staff_id = $8
-        RETURNING id, work_date, start_at, end_at, activity, category_id, edited_after_cutoff, created_at, updated_at
+        SET work_date = $1, start_at = $2, end_at = $3, activity = $4, project_id = $5, task_id = $6, tags = $7,
+            edited_after_cutoff = $8, updated_at = NOW()
+        WHERE id = $9 AND staff_id = $10
+        RETURNING id, work_date, start_at, end_at, activity, project_id, task_id, tags, edited_after_cutoff, created_at, updated_at
         "#,
     )
     .bind(work_date)
     .bind(start_at)
     .bind(end_at)
     .bind(&activity)
-    .bind(category_id)
+    .bind(project_id)
+    .bind(task_id)
+    .bind(tags)
     .bind(past_cutoff)
     .bind(id)
     .bind(user.id)
@@ -317,7 +329,7 @@ pub async fn delete_time_block(
 
     let existing = sqlx::query_as::<_, TimeBlockDto>(
         r#"
-        SELECT id, work_date, start_at, end_at, activity, category_id, edited_after_cutoff, created_at, updated_at
+        SELECT id, work_date, start_at, end_at, activity, project_id, task_id, tags, edited_after_cutoff, created_at, updated_at
         FROM time_blocks
         WHERE id = $1 AND staff_id = $2
         "#,
