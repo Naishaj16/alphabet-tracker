@@ -205,17 +205,19 @@ export default function App() {
         <a className="btn-primary" href="/api/auth/google" style={{ textDecoration: 'none', display: 'inline-block' }}>
           Sign in with Google
         </a>
-        <div style={{ marginTop: 16, display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
-          <a className="btn-secondary" href="/api/auth/dev-login?email=staff@alphabet.local" style={{ textDecoration: 'none' }}>
-            Dev: Staff
-          </a>
-          <a className="btn-secondary" href="/api/auth/dev-login?email=manager@alphabet.local" style={{ textDecoration: 'none' }}>
-            Dev: Manager
-          </a>
-          <a className="btn-secondary" href="/api/auth/dev-login?email=admin@alphabet.local" style={{ textDecoration: 'none' }}>
-            Dev: Admin
-          </a>
-        </div>
+        {import.meta.env.DEV && (
+          <div style={{ marginTop: 16, display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+            <a className="btn-secondary" href="/api/auth/dev-login?email=staff@alphabet.school" style={{ textDecoration: 'none' }}>
+              Dev: Staff
+            </a>
+            <a className="btn-secondary" href="/api/auth/dev-login?email=manager@alphabet.school" style={{ textDecoration: 'none' }}>
+              Dev: Manager
+            </a>
+            <a className="btn-secondary" href="/api/auth/dev-login?email=admin@alphabet.school" style={{ textDecoration: 'none' }}>
+              Dev: Admin
+            </a>
+          </div>
+        )}
       </div>
     );
   }
