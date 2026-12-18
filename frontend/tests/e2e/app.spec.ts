@@ -135,8 +135,8 @@ test('admin can navigate calendar, team, dashboard (with Phase 2 AI insights), i
   );
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Time Calendar' })).toBeVisible();
-  await expect(page.getByText('Edited after cutoff')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Weekly Calendar' })).toBeVisible();
+  await expect(page.getByText('Grade 5 Math')).toBeVisible();
 
   await page.getByRole('button', { name: 'Team Logs' }).click();
   await expect(page.getByText('Anita Sharma')).toBeVisible();
